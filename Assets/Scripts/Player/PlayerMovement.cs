@@ -14,10 +14,16 @@ public class PlayerMovement : MonoBehaviour
     public float rotationSpeed = 10f;
 
     [Header("Gravity")]
-    public float gravity = -9.81f;
+    public float gravity = -24f;
+    [Tooltip("Extra gravity while falling, so jumps feel snappy instead of floaty.")]
+    public float fallMultiplier = 1.6f;
 
     [Header("Jump")]
-    public float jumpHeight = 1.5f;
+    public float jumpHeight = 1.25f;
+    [Tooltip("Jump still works this long after walking off a ledge.")]
+    public float coyoteTime = 0.12f;
+    [Tooltip("A jump pressed this long before landing still happens.")]
+    public float jumpBuffer = 0.15f;
 
     [Header("Dodge")]
     public float dodgeSpeed = 9f;
@@ -36,7 +42,7 @@ public class PlayerMovement : MonoBehaviour
     [System.NonSerialized] public bool freeDodge;
 
     public bool IsDodging => Time.time < dodgeEndTime;
-    public bool IsGrounded => controller.isGrounded;
+    public bool IsGrounded => grounded;
     public bool MovementLocked { get; set; }      // set by combat during attacks
     public Transform LockTarget { get; set; }     // set by lock-on
     public Vector3 Velocity { get; private set; }
@@ -51,6 +57,10 @@ public class PlayerMovement : MonoBehaviour
     float dodgeEndTime;
     float nextDodgeTime;
     float strideTravel;
+    bool grounded;
+    float lastGroundedTime = -10f;
+    float jumpPressedTime = -10f;
+    Vector3 frameMove;      // horizontal movement collected this frame; applied once with gravity
 
     static readonly int SpeedHash = Animator.StringToHash("Speed");
     static readonly int GroundedHash = Animator.StringToHash("Grounded");
@@ -79,9 +89,15 @@ public class PlayerMovement : MonoBehaviour
 
     void Update()
     {
+        // Grounded comes from last frame's single combined Move, so it is reliable.
+        grounded = controller.isGrounded;
+        if (grounded) lastGroundedTime = Time.time;
+        frameMove = Vector3.zero;
+
         if (health != null && health.IsDead)
         {
             HandleGravity();
+            ApplyMove();
             return;
         }
         if (cameraTransform == null && Camera.main != null) cameraTransform = Camera.main.transform;
@@ -90,6 +106,7 @@ public class PlayerMovement : MonoBehaviour
         HandleMovement();
         HandleJump();
         HandleGravity();
+        ApplyMove();
         UpdateAnimator();
     }
 
@@ -104,7 +121,7 @@ public class PlayerMovement : MonoBehaviour
     void HandleDodgeInput()
     {
         if (!GameInput.Dodge.WasPressedThisFrame() || IsDodging || Time.time < nextDodgeTime) return;
-        if (!controller.isGrounded) return;
+        if (!grounded) return;
         if (!freeDodge && stats != null && !stats.TryUseStamina(stats.dodgeCost)) return;
 
         Vector3 dir = CameraRelative(GameInput.Move.ReadValue<Vector2>());
@@ -164,10 +181,10 @@ public class PlayerMovement : MonoBehaviour
         knockbackVelocity = Vector3.MoveTowards(knockbackVelocity, Vector3.zero, 25f * Time.deltaTime);
 
         Velocity = move;
-        controller.Move(move * Time.deltaTime);
+        frameMove = move;
 
         // Footsteps: one step sound every stride while walking on the ground.
-        if (controller.isGrounded && !IsDodging)
+        if (grounded && !IsDodging)
         {
             Vector3 flat = move; flat.y = 0f;
             float speed = flat.magnitude;
@@ -186,21 +203,32 @@ public class PlayerMovement : MonoBehaviour
 
     void HandleJump()
     {
+        if (GameInput.Jump.WasPressedThisFrame()) jumpPressedTime = Time.time;
         if (MovementLocked || IsDodging) return;
-        if (GameInput.Jump.WasPressedThisFrame() && controller.isGrounded)
+        bool buffered = Time.time - jumpPressedTime <= jumpBuffer;
+        bool canJump = grounded || Time.time - lastGroundedTime <= coyoteTime;
+        if (buffered && canJump && verticalVelocity.y <= 0.1f)
         {
             verticalVelocity.y = Mathf.Sqrt(jumpHeight * -2f * gravity);
-            if (animator != null) animator.SetTrigger(JumpHash);
+            jumpPressedTime = -10f;
+            lastGroundedTime = -10f;
+            grounded = false;
+            if (animator != null) { animator.SetTrigger(JumpHash); animator.SetBool(GroundedHash, false); }
         }
     }
 
     void HandleGravity()
     {
-        if (controller.isGrounded && verticalVelocity.y < 0f)
+        if (grounded && verticalVelocity.y < 0f)
             verticalVelocity.y = -2f;
 
-        verticalVelocity.y += gravity * Time.deltaTime;
-        controller.Move(verticalVelocity * Time.deltaTime);
+        float g = verticalVelocity.y < 0f ? gravity * fallMultiplier : gravity;
+        verticalVelocity.y = Mathf.Max(verticalVelocity.y + g * Time.deltaTime, -30f);
+    }
+
+    void ApplyMove()
+    {
+        controller.Move((frameMove + verticalVelocity) * Time.deltaTime);
     }
 
     void UpdateAnimator()
@@ -208,7 +236,7 @@ public class PlayerMovement : MonoBehaviour
         if (animator == null || animator.runtimeAnimatorController == null) return;
         Vector3 flat = Velocity; flat.y = 0f;
         animator.SetFloat(SpeedHash, flat.magnitude, 0.1f, Time.deltaTime);
-        animator.SetBool(GroundedHash, controller.isGrounded);
+        animator.SetBool(GroundedHash, grounded);
     }
 
     void OnDamaged(DamageInfo info)

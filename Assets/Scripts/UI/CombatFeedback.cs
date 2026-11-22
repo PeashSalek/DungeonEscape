@@ -44,10 +44,17 @@ public class CombatFeedback : MonoBehaviour
         hurtFlash.raycastTarget = false;
         sparkMaterial = Resources.Load<Material>("FX/SparkMat");
         Health.AnyDamaged += OnAnyDamaged;
-        UnityEngine.SceneManagement.SceneManager.sceneLoaded += (s, m) => { recentlyHit.Clear(); foreach (var n in numbers) Hide(n); };
+        UnityEngine.SceneManagement.SceneManager.sceneLoaded += OnSceneLoaded;
     }
 
-    void OnDestroy() { Health.AnyDamaged -= OnAnyDamaged; }
+    void OnSceneLoaded(UnityEngine.SceneManagement.Scene s, UnityEngine.SceneManagement.LoadSceneMode m) { recentlyHit.Clear(); foreach (var n in numbers) Hide(n); }
+
+    void OnDestroy()
+    {
+        Health.AnyDamaged -= OnAnyDamaged;
+        UnityEngine.SceneManagement.SceneManager.sceneLoaded -= OnSceneLoaded;
+        if (Instance == this) Instance = null;
+    }
 
     void OnAnyDamaged(Health h, DamageInfo info)
     {

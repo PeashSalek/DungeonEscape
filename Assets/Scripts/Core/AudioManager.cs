@@ -36,12 +36,16 @@ public class AudioManager : MonoBehaviour
         ui = gameObject.AddComponent<AudioSource>();
         foreach (var m in new[] { musicA, musicB }) { m.loop = true; m.playOnAwake = false; m.volume = 0f; }
         AudioListener.volume = PlayerPrefs.GetFloat("master_volume", 0.8f);
-        SceneManager.sceneLoaded += (s, mode) => OnScene(s.name);
+        SceneManager.sceneLoaded += OnSceneLoaded;
 
         GameEvents.EnemyKilled += e => Play(e.deathSound, e.transform.position);
         for (int i = 1; i <= 4; i++) cache["step" + i] = MakeStep(i);
         GameEvents.PlayerDied += () => PlayUI("brute_die", 0.6f);
     }
+
+    void Start() => OnScene(SceneManager.GetActiveScene().name);
+    void OnSceneLoaded(Scene s, LoadSceneMode mode) => OnScene(s.name);
+    void OnDestroy() { SceneManager.sceneLoaded -= OnSceneLoaded; if (Instance == this) Instance = null; }
 
     void OnScene(string scene)
     {

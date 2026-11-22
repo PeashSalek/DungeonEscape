@@ -190,12 +190,13 @@ public static class AnimatorFactory
             jump.motion = Clip(set.jump);
             var t = sm.AddAnyStateTransition(jump);
             t.AddCondition(AnimatorConditionMode.If, 0, "Jump");
-            t.duration = 0.1f;
+            t.duration = 0.08f;
+            t.canTransitionToSelf = false;
+            // Land the moment the controller is grounded again (no waiting for the clip).
             var back = jump.AddTransition(loco);
             back.AddCondition(AnimatorConditionMode.If, 0, "Grounded");
-            back.hasExitTime = true;
-            back.exitTime = 0.35f;
-            back.duration = 0.15f;
+            back.hasExitTime = false;
+            back.duration = 0.1f;
         }
 
         var hit = OneShot(sm, "Hit", hitC, loco, 1.2f, new Vector3(650, 120));

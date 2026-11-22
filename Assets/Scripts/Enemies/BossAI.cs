@@ -286,7 +286,7 @@ public class BossAI : MonoBehaviour
         StopAllCoroutines();
         agent.enabled = false;
         foreach (var c in GetComponentsInChildren<Collider>()) c.enabled = false;
-        if (animator != null && animator.runtimeAnimatorController != null) animator.SetTrigger(DieHash);
+        if (animator != null && animator.runtimeAnimatorController != null) { animator.SetTrigger(DieHash); CorpseSettle.Begin(gameObject, animator, 2.2f); }
         AudioManager.Play("king_hurt", transform.position, 1f, 0f);
         foreach (var s in summoned)
             if (s != null) { var h = s.GetComponent<Health>(); if (h != null) h.Kill(); }

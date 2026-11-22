@@ -411,7 +411,11 @@ public class EnemyAI : MonoBehaviour
         SetState(State.Dead);
         Agent.enabled = false;
         foreach (var c in GetComponentsInChildren<Collider>()) c.enabled = false;
-        if (animator != null && animator.runtimeAnimatorController != null) animator.SetTrigger(DieHash);
+        if (animator != null && animator.runtimeAnimatorController != null)
+        {
+            animator.SetTrigger(DieHash);
+            CorpseSettle.Begin(gameObject, animator);
+        }
         else StartCoroutine(FallOver());
 
         DropLoot();

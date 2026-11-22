@@ -26,8 +26,13 @@ public class ScreenFader : MonoBehaviour
         canvas.transform.SetParent(transform, false);
         black = UIFactory.CreateImage(canvas.transform, "Black", Color.black, Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
         black.raycastTarget = false;
-        SceneManager.sceneLoaded += (s, m) => StartCoroutine(Fade(1f, 0f, 0.6f));
+        SceneManager.sceneLoaded += OnSceneLoaded;
     }
+
+    // Also fade in on start: with "Enter Play Mode Options" (no scene reload) sceneLoaded never fires for the first scene.
+    void Start() => StartCoroutine(Fade(1f, 0f, 0.6f));
+    void OnSceneLoaded(Scene s, LoadSceneMode m) => StartCoroutine(Fade(1f, 0f, 0.6f));
+    void OnDestroy() { SceneManager.sceneLoaded -= OnSceneLoaded; if (Instance == this) Instance = null; }
 
     public void FadeAndLoad(string scene)
     {

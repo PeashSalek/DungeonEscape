@@ -14,6 +14,9 @@ public static class AnimationImport
         "Assets/ThirdParty/Quaternius/Mannequin_F.fbx",
     };
 
+    /// <summary>Only for diagnostics: re-import with the old "Original" root orientation.</summary>
+    public static bool UseOriginalOrientation = false;
+
     [MenuItem("Dungeon Escape/Setup Animation Libraries")]
     public static void Setup()
     {
@@ -37,7 +40,10 @@ public static class AnimationImport
                 c.lockRootRotation = true;
                 c.lockRootHeightY = true;
                 c.lockRootPositionXZ = true;
-                c.keepOriginalOrientation = true;
+                // Root rotation follows the body, not the rig's original root: the Quaternius rig was
+                // authored facing -Z, so "Original" turned every character 180 degrees.
+                c.keepOriginalOrientation = UseOriginalOrientation;
+                c.rotationOffset = 0f;
                 c.keepOriginalPositionY = true;
                 c.keepOriginalPositionXZ = true;
             }

@@ -45,6 +45,28 @@ public class Door : MonoBehaviour, IInteractable
             p.Stats.UseKey(keyId);
             GameEvents.Notify("Unlocked with " + keyDisplayName);
         }
+        OpenAwayFrom(p.transform.position);
+    }
+
+    float swingSign = 1f;
+
+    /// <summary>Open, swinging away from the given position (the player) so the door never hits them.</summary>
+    public void OpenAwayFrom(Vector3 from)
+    {
+        if (IsOpen || slideDown) { Open(); return; }
+        Transform part = movingPart != null ? movingPart : transform;
+        Vector3 centre = part.position;
+        var rends = part.GetComponentsInChildren<Renderer>();
+        if (rends.Length > 0)
+        {
+            var b = rends[0].bounds;
+            foreach (var r in rends) b.Encapsulate(r.bounds);
+            centre = b.center;
+        }
+        Vector3 arm = centre - part.position; arm.y = 0f;
+        Vector3 moved = Quaternion.AngleAxis(Mathf.Abs(openAngle), Vector3.up) * arm - arm;
+        Vector3 toFrom = from - centre; toFrom.y = 0f;
+        swingSign = Vector3.Dot(moved, toFrom) > 0f ? -1f : 1f;
         Open();
     }
 
@@ -93,7 +115,10 @@ public class Door : MonoBehaviour, IInteractable
         Transform part = movingPart != null ? movingPart : transform;
         if (!cached) { closedPos = part.localPosition; closedRot = part.localRotation; cached = true; }
         Vector3 openPos = closedPos + Vector3.down * slideDistance;
-        Quaternion openRot = closedRot * Quaternion.Euler(0f, openAngle, 0f);
+        Quaternion openRot = closedRot * Quaternion.Euler(0f, Mathf.Abs(openAngle) * swingSign, 0f);
+        // A swinging leaf must not shove the player: no solid collision while it moves.
+        var solid = slideDown ? new Collider[0] : System.Array.FindAll(part.GetComponentsInChildren<Collider>(), c => !c.isTrigger && c.enabled);
+        foreach (var c in solid) c.enabled = false;
         Vector3 startPos = part.localPosition;
         Quaternion startRot = part.localRotation;
         Vector3 endPos = closing ? closedPos : openPos;
@@ -107,6 +132,7 @@ public class Door : MonoBehaviour, IInteractable
             else part.localRotation = Quaternion.Slerp(startRot, endRot, k);
             yield return null;
         }
+        foreach (var c in solid) c.enabled = true;
         // Opened gates should not block the NavMesh path either.
         if (!closing)
         {
