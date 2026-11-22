@@ -20,25 +20,38 @@ public class CorpseSettle : MonoBehaviour
         cs.settleDelay = delay;
     }
 
+    /// <summary>Lowest world-space point of the posed (skinned) mesh: exact, unlike renderer bounds.</summary>
+    public static float RealLowestPoint(GameObject root, Mesh scratch)
+    {
+        float min = float.MaxValue;
+        foreach (var s in root.GetComponentsInChildren<SkinnedMeshRenderer>())
+        {
+            if (s == null || !s.enabled || s.sharedMesh == null) continue;
+            s.BakeMesh(scratch, false);                       // vertices without the renderer's own scale...
+            var m = s.transform.localToWorldMatrix;           // ...which this matrix adds back
+            var verts = scratch.vertices;
+            for (int i = 0; i < verts.Length; i += 2)         // every 2nd vertex is plenty
+                min = Mathf.Min(min, m.MultiplyPoint3x4(verts[i]).y);
+        }
+        return min;
+    }
+
     IEnumerator Start()
     {
-        var skins = GetComponentsInChildren<SkinnedMeshRenderer>();
-        foreach (var s in skins) s.updateWhenOffscreen = true; // accurate bounds from the posed mesh
         yield return new WaitForSeconds(settleDelay);
-
+        var scratch = new Mesh();
         for (int pass = 0; pass < 2; pass++)
         {
-            float lowest = float.MaxValue;
-            foreach (var s in skins) if (s != null && s.enabled) lowest = Mathf.Min(lowest, s.bounds.min.y);
-            if (lowest == float.MaxValue) yield break;
+            float lowest = RealLowestPoint(gameObject, scratch);
+            if (lowest == float.MaxValue) break;
 
             float floor = transform.position.y;
             if (Physics.Raycast(transform.position + Vector3.up * 1.5f, Vector3.down, out var hit, 4f, ~0, QueryTriggerInteraction.Ignore))
                 floor = hit.point.y;
 
-            float gap = lowest - floor;
-            if (gap < 0.04f) yield break;                 // already on the ground
-            gap = Mathf.Min(gap, 1.5f);
+            // Positive = floating above the floor, negative = sunk into it.
+            float gap = Mathf.Clamp(lowest - floor - 0.01f, -0.5f, 1.5f);
+            if (Mathf.Abs(gap) < 0.03f) break;
 
             Vector3 start = model.position;
             Vector3 end = start + Vector3.down * gap;
@@ -50,5 +63,6 @@ public class CorpseSettle : MonoBehaviour
             model.position = end;
             yield return new WaitForSeconds(0.6f); // re-check once the pose has fully settled
         }
+        Destroy(scratch);
     }
 }

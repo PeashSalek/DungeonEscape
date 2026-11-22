@@ -63,7 +63,26 @@ public static class AnimDiag
         if (has("Speed")) anim.SetFloat("Speed", 0f);
         Step(1f); line += Measure("idle");
         if (has("Speed")) { anim.SetFloat("Speed", 2f); Step(1f); line += Measure("walk"); anim.SetFloat("Speed", 6f); Step(1f); line += Measure("run"); anim.SetFloat("Speed", 0f); Step(0.5f); }
-        if (has("Die")) { anim.SetTrigger("Die"); Step(4f); line += Measure("dead"); }
+        if (has("Die"))
+        {
+            anim.SetTrigger("Die"); Step(4f); line += Measure("dead");
+            float boundsMin = float.MaxValue, meshMin = float.MaxValue;
+            var m = new Mesh();
+            foreach (var smr in anim.GetComponentsInChildren<SkinnedMeshRenderer>())
+            {
+                smr.updateWhenOffscreen = true;
+                boundsMin = Mathf.Min(boundsMin, smr.bounds.min.y);
+                smr.BakeMesh(m, false);
+                var mat = smr.transform.localToWorldMatrix;
+                foreach (var v in m.vertices) meshMin = Mathf.Min(meshMin, mat.MultiplyPoint3x4(v).y);
+            }
+            // Same correction CorpseSettle applies at runtime (floor at y=0 here).
+            float gap = Mathf.Clamp(CorpseSettle.RealLowestPoint(anim.gameObject, m) - 0.01f, -0.5f, 1.5f);
+            if (Mathf.Abs(gap) >= 0.03f) anim.transform.position += Vector3.down * gap;
+            float after = CorpseSettle.RealLowestPoint(anim.gameObject, m);
+            Object.DestroyImmediate(m);
+            line += $"  corpse: boundsMin={boundsMin:0.00} realMeshMin={meshMin:0.00} afterSettle={after:0.00}";
+        }
         sb.Append(line);
     }
 
