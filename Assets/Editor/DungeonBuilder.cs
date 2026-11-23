@@ -35,6 +35,7 @@ public static class DungeonBuilder
         public string[] map;
         public Theme theme = new Theme();
         public bool player = true, systems = true;
+        public bool startUnarmed;
     }
 
     // Collected while building a level
@@ -49,6 +50,8 @@ public static class DungeonBuilder
     static Door arenaGate;
     static Transform bossPoint;
     static int torchCounter;
+    static readonly List<Door> ambushGates = new List<Door>();
+    static Vector3? foxStart;
     static bool profileRebuilt;
 
     [MenuItem("Dungeon Escape/Build All Scenes")]
@@ -92,19 +95,54 @@ public static class DungeonBuilder
 
     public static void BuildPrison()
     {
-        var l = new Level { scene = GameFlow.Prison, title = "THE PRISON", subtitle = "Find a way out of the cells", map = LevelMaps.Prison, keyId = "prison_key", keyName = "Jailer's Key" };
+        var l = new Level { scene = GameFlow.Prison, title = "THE PRISON", subtitle = "No sword. No armour. Find a way out.", map = LevelMaps.Prison,
+            keyId = "prison_key", keyName = "Jailer's Key", startUnarmed = true };
         Begin(l);
+        string e = GameAssets.PrefabDir + "/Enemies/";
+        var warrior = AssetDatabase.LoadAssetAtPath<GameObject>(e + "SkeletonWarrior.prefab");
+        var brawler = AssetDatabase.LoadAssetAtPath<GameObject>(e + "SkeletonBrawler.prefab");
+        PlaceFox();
+
+        // Small ambush: the rat nest (skeletons climb out of the holes in the walls).
+        Ambush("Ambush - Rat Nest", 9, 9, 12, 12, new[] { (8, 9), (8, 12), (11, 7) }, "They crawl out of the walls!",
+            new[] { new[] { warrior, brawler, warrior } }, null);
+        // Big ambush: the guard room. Gates slam shut until both waves are beaten.
+        Ambush("Ambush - Guard Room", 15, 8, 17, 13, new[] { (14, 5), (18, 5), (14, 16), (18, 16) }, "The gates slam shut - it's a trap!",
+            new[] { new[] { warrior, warrior, warrior }, new[] { warrior, warrior, brawler, warrior } }, ambushGates.ToArray());
+        // Medium ambush: the Warden's hall - his last guards charge from the alcoves.
+        Ambush("Ambush - Warden's Hall", 27, 24, 28, 27, new[] { (26, 26), (26, 28), (26, 30) }, "The Warden's guards charge!",
+            new[] { new[] { warrior, warrior, warrior } }, null);
+
+        // Boss: Warden Gorrik in the execution yard.
+        BossRoom("Gorrik.prefab", Quaternion.Euler(0, -90, 0), 27, 32, completeLevel: false,
+            intro: new[]
+            {
+                "Warden Gorrik: Another one out of his cell? Three hundred years, and you lot still think you can leave.",
+                "Kael: Where are the other knights? Where are my friends?",
+                "Warden Gorrik: Deeper. With the Priestess. You'll join them soon enough - as bones.",
+                "Kael: Then I'll go through you to find them.",
+                "Warden Gorrik: Ha! Guards! Back to your cells, all of you... after we break this one!",
+            },
+            outro: new[]
+            {
+                "Warden Gorrik: The doors... I locked every door that night, as the King commanded...",
+                "Warden Gorrik: My boy was inside. Are the doors... finally open?",
+                "Kael: They are. Rest now, Warden.",
+            },
+            reward: GearRack.Reward.IronKnightArmour, rewardText: "Open the Warden's chest");
+
         // Tutorial hints (row, column, size in cells, text).
-        Hint(1, 1, 2, "Move with {Move} and look around with the mouse. Hold {Sprint} to sprint, {Jump} to jump.");
-        Hint(2, 3, 1, "Press {Interact} to open doors.");
-        Hint(2, 6, 2, "Attack with {LightAttack} - press again for a 3-hit combo. {HeavyAttack} is a slow, heavy blow. {LockOn} locks on to an enemy.");
-        Hint(4, 7, 1, "Light braziers with {Interact} to save your progress and heal. Drink a potion with {UsePotion}.");
-        Hint(6, 6, 1, "Locked doors need a key. Search the side cells.");
-        Hint(9, 6, 1, "Smash barrels for coins. Coins buy upgrades from the Ghost Merchant.");
-        Hint(10, 5, 1, "Locked chests need lockpicks: press {Interact} when the pick is in the gold zone.");
-        Hint(3, 13, 1, "{Dodge} rolls - you can't be hurt mid-roll. Time it to cross the spikes!");
-        Hint(4, 20, 1, "Levers open gates elsewhere in the dungeon.");
-        Hint(6, 19, 1, "Pray at the curse shrine with {Interact}: every blessing has a price. The exit lies beyond.");
+        Hint(2, 2, 1, "You wake in a cell - no sword, no armour. Move with {Move}, look with the mouse, {Sprint} to sprint, {Jump} to jump.");
+        Hint(2, 3, 1, "A fox in the next cage watches you... it follows you out. When it glows, danger is coming.");
+        Hint(2, 7, 1, "Spikes! Jump over them with {Jump}, or roll through with {Dodge} - you can't be hurt mid-roll.");
+        Hint(2, 17, 1, "Fight with your fists: {LightAttack} for a jab-cross-hook combo, {HeavyAttack} for a heavy punch that knocks enemies back.");
+        Hint(2, 30, 1, "The guards threw your gear somewhere near here... try the side door.");
+        Hint(2, 34, 1, "Light the brazier with {Interact} to save. If you die, you wake up at the last brazier you lit.");
+        Hint(10, 33, 1, "The spikes rise in a rhythm. Watch, then time your run - or jump.");
+        Hint(16, 4, 1, "Two ways onward: swinging blades to the west, poisoned drains to the east. Both lead to the old well.");
+        Hint(24, 13, 1, "Drink a potion with {UsePotion}. {LockOn} locks on to an enemy.");
+        Hint(12, 9, 1, "Locked chests need lockpicks: press {Interact} when the pick is in the gold zone.");
+        Hint(1, 35, 1, "Pray at the curse shrine with {Interact}: every blessing has a price.");
         Finish();
     }
 
@@ -114,7 +152,7 @@ public static class DungeonBuilder
         {
             scene = GameFlow.Crypt, title = "THE CRYPT", subtitle = "Beware the poisoned water", map = LevelMaps.Crypt, keyId = "crypt_key", keyName = "Bone Key",
             theme = new Theme { wallTex = "castle_wall_slates", floorTex = "brick_floor_02", wallTint = new Color(0.6f, 0.65f, 0.7f), floorTint = new Color(0.6f, 0.62f, 0.66f),
-                ambient = new Color(0.22f, 0.29f, 0.31f), fog = new Color(0.02f, 0.05f, 0.05f), fogDensity = 0.028f, torchColor = new Color(0.45f, 0.9f, 0.7f) },
+                ambient = new Color(0.34f, 0.40f, 0.42f), fog = new Color(0.03f, 0.06f, 0.06f), fogDensity = 0.02f, torchColor = new Color(0.55f, 0.95f, 0.75f) },
         };
         Begin(l);
         Finish();
@@ -294,7 +332,7 @@ public static class DungeonBuilder
     static void Begin(Level level)
     {
         current = level;
-        gates.Clear(); spawnPoints.Clear(); shrinePoint = null; arenaGate = null; bossPoint = null; playerObj = null; torchCounter = 0;
+        gates.Clear(); spawnPoints.Clear(); ambushGates.Clear(); foxStart = null; shrinePoint = null; arenaGate = null; bossPoint = null; playerObj = null; torchCounter = 0;
         EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
         root = new GameObject("Level").transform;
         geo = new GameObject("Geometry").transform; geo.SetParent(root);
@@ -354,6 +392,7 @@ public static class DungeonBuilder
             var ls = sys.AddComponent<LevelStart>();
             ls.levelTitle = level.title;
             ls.levelSubtitle = level.subtitle;
+            ls.startUnarmed = level.startUnarmed;
         }
         MakePostProcessing();
     }
@@ -373,6 +412,108 @@ public static class DungeonBuilder
         string path = SceneDir + "/" + current.scene + ".unity";
         EditorSceneManager.SaveScene(SceneManager.GetActiveScene(), path);
         Debug.Log("[DungeonBuilder] Saved " + path);
+    }
+
+    static void PlaceFox()
+    {
+        var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(GameAssets.PrefabDir + "/Fox.prefab");
+        if (prefab == null || !foxStart.HasValue) return;
+        Place(prefab, foxStart.Value, Quaternion.LookRotation(playerStart - foxStart.Value));
+    }
+
+    /// <summary>An ambush: trigger rectangle (rows r1..r2, cols c1..c2), spawn cells, waves and optional gates.</summary>
+    static void Ambush(string name, int r1, int c1, int r2, int c2, (int r, int c)[] spawns, string announce, GameObject[][] waves, Door[] gatesToLock)
+    {
+        var go = new GameObject(name);
+        go.transform.SetParent(entities);
+        Vector3 a = CellPos(r1, c1), b = CellPos(r2, c2);
+        go.transform.position = (a + b) / 2f + Vector3.up * 1.5f;
+        var box = go.AddComponent<BoxCollider>();
+        box.isTrigger = true;
+        box.size = new Vector3(Mathf.Abs(b.x - a.x) + Cell * 0.8f, 3f, Mathf.Abs(b.z - a.z) + Cell * 0.8f);
+        var zone = go.AddComponent<AmbushZone>();
+        zone.announce = announce;
+        zone.spawnPoints = spawns.Select(s =>
+        {
+            var t = new GameObject(name + " Spawn").transform;
+            t.SetParent(go.transform, true);
+            t.position = CellPos(s.r, s.c);
+            return t;
+        }).ToArray();
+        zone.waves = waves.Select(w => new AmbushZone.Wave { enemies = w }).ToArray();
+        zone.lockGates = gatesToLock ?? new Door[0];
+    }
+
+    /// <summary>Boss arena around the 'O' cell: boss, conversation, sealing gate ('Y'), exit gate ('G') and the boss chest.</summary>
+    static void BossRoom(string prefabName, Quaternion facing, int triggerR, int triggerC, bool completeLevel,
+        string[] intro, string[] outro, GearRack.Reward reward, string rewardText)
+    {
+        var bossPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(GameAssets.PrefabDir + "/Enemies/" + prefabName);
+        if (bossPrefab == null || bossPoint == null) { Debug.LogWarning("[DungeonBuilder] boss room incomplete: " + prefabName); return; }
+        var boss = Place(bossPrefab, bossPoint.position, facing);
+        var bossAI = boss.GetComponent<BossAI>();
+        bossAI.summonPoints = spawnPoints.ToArray();
+        var arena = new GameObject("BossArena").AddComponent<BoxCollider>();
+        arena.transform.SetParent(entities);
+        arena.transform.position = CellPos(triggerR, triggerC) + new Vector3(Cell, 2, 0);
+        arena.size = new Vector3(Cell, 4, Cell * 2);
+        var ba = arena.gameObject.AddComponent<BossArena>();
+        ba.boss = bossAI;
+        ba.sealDoors = arenaGate != null ? new[] { arenaGate } : new Door[0];
+        ba.exitDoor = gates.Count > 0 ? gates[0] : null;
+        ba.completeLevelOnVictory = completeLevel;
+        ba.introLines = intro;
+        ba.victoryLines = outro;
+        ba.rewardChest = MakeBossChest(bossPoint.position + new Vector3(0, 0, -Cell), reward, rewardText);
+    }
+
+    static GameObject MakeBossChest(Vector3 p, GearRack.Reward reward, string prompt)
+    {
+        var rootT = new GameObject("BossChest").transform;
+        rootT.SetParent(entities);
+        rootT.position = p;
+        var wood = GameAssets.Textured("ChestWood", "dark_wooden_planks", new Vector2(1, 1), new Color(0.9f, 0.75f, 0.6f));
+        GameAssets.Child(rootT, PrimitiveType.Cube, "Base", new Vector3(0, 0.5f, 0), new Vector3(1.8f, 1f, 1.1f), wood, true);
+        GameAssets.Child(rootT, PrimitiveType.Cube, "Band", new Vector3(0, 0.5f, 0), new Vector3(1.84f, 0.12f, 1.14f), GameAssets.Gold, false);
+        var lid = new GameObject("LidHinge").transform;
+        lid.SetParent(rootT, false);
+        lid.localPosition = new Vector3(0, 1f, -0.55f);
+        GameAssets.Child(lid, PrimitiveType.Cube, "Lid", new Vector3(0, 0.15f, 0.55f), new Vector3(1.8f, 0.3f, 1.1f), wood, false);
+        GameAssets.Child(lid, PrimitiveType.Cube, "Crest", new Vector3(0, 0.15f, 1.12f), new Vector3(0.35f, 0.3f, 0.05f), GameAssets.Gold, false);
+        var glow = new GameObject("Glow").AddComponent<Light>();
+        glow.transform.SetParent(rootT, false); glow.transform.localPosition = new Vector3(0, 2f, 0);
+        glow.color = new Color(1f, 0.8f, 0.4f); glow.range = 6f; glow.intensity = 2.5f; glow.shadows = LightShadows.None;
+        var rack = rootT.gameObject.AddComponent<GearRack>();
+        rack.reward = reward;
+        rack.promptText = prompt;
+        rack.lid = lid;
+        return rootT.gameObject;
+    }
+
+    /// <summary>The guard storeroom rack holding Kael's sword, shield and armour.</summary>
+    static void MakeGearRack(Vector3 p, Quaternion facing)
+    {
+        var rootT = new GameObject("GearRack").transform;
+        rootT.SetParent(entities);
+        rootT.SetPositionAndRotation(p, facing);
+        var wood = GameAssets.Textured("ChestWood", "dark_wooden_planks", new Vector2(1, 1), new Color(0.9f, 0.75f, 0.6f));
+        GameAssets.Child(rootT, PrimitiveType.Cube, "Table", new Vector3(0, 0.45f, 0), new Vector3(2f, 0.9f, 0.9f), wood, true);
+        var props = new List<GameObject>();
+        var sword = new GameObject("Sword").transform; sword.SetParent(rootT, false);
+        sword.localPosition = new Vector3(-0.4f, 0.95f, 0); sword.localRotation = Quaternion.Euler(0, 0, 90);
+        props.Add(GameAssets.Child(sword, PrimitiveType.Cube, "Blade", new Vector3(0, 0.5f, 0), new Vector3(0.07f, 0.95f, 0.02f), GameAssets.Steel, false));
+        props.Add(GameAssets.Child(sword, PrimitiveType.Cube, "Guard", new Vector3(0, 0.02f, 0), new Vector3(0.3f, 0.05f, 0.06f), GameAssets.Gold, false));
+        props.Add(GameAssets.Child(rootT, PrimitiveType.Cylinder, "Shield", new Vector3(0.5f, 1.25f, 0.2f), new Vector3(0.75f, 0.04f, 0.75f), GameAssets.Solid("ShieldRed", new Color(0.55f, 0.12f, 0.1f), null, 0.35f, 0.2f), false));
+        props[props.Count - 1].transform.localRotation = Quaternion.Euler(80, 0, 0);
+        props.Add(GameAssets.Child(rootT, PrimitiveType.Cube, "ArmourChest", new Vector3(0.1f, 1.05f, -0.15f), new Vector3(0.55f, 0.3f, 0.35f), GameAssets.Steel, false));
+        var glow = new GameObject("Glow").AddComponent<Light>();
+        glow.transform.SetParent(rootT, false); glow.transform.localPosition = new Vector3(0, 2f, 0);
+        glow.color = new Color(1f, 0.85f, 0.55f); glow.range = 5f; glow.intensity = 2f; glow.shadows = LightShadows.None;
+        props.Add(glow.gameObject);
+        var rack = rootT.gameObject.AddComponent<GearRack>();
+        rack.reward = GearRack.Reward.SwordAndArmour;
+        rack.promptText = "Take back your sword, shield and armour";
+        rack.hideWhenTaken = props.ToArray();
     }
 
     static void Hint(int r, int c, int cells, string text)
@@ -536,6 +677,10 @@ public static class DungeonBuilder
             case 'P': MakeHazard(p, Hazard.Kind.PoisonWater); break;
             case 'Q': MakeHazard(p, Hazard.Kind.Blade); break;
             case 'W': Enemy(e + "SkeletonWarrior.prefab", r, c, p, true); break;
+            case 'u': Enemy(e + "SkeletonBrawler.prefab", r, c, p, true); break;
+            case 'J': MakeGearRack(p, FacingOpen(m, r, c)); break;
+            case 'Z': ambushGates.Add(MakeDoor(r, c, p, Door.OpenMode.LeverOnly, true, true)); break;
+            case 'f': foxStart = p; break;
             case 'A': Enemy(e + "SkeletonArcher.prefab", r, c, p, false); break;
             case 'M': Enemy(e + "DarkMage.prefab", r, c, p, false); break;
             case 'R': Enemy(e + "CursedBrute.prefab", r, c, p, false); break;

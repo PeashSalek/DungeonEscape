@@ -87,15 +87,22 @@ public static class PlayerCarryOver
     static bool has;
     static int coins, potions, maxPotions, lockpicks;
     static float health, maxHealth;
+    static bool armed = true;
+    static float bonusMax;
+    public static bool Armed => armed;
+    public static float BonusMaxHealth => bonusMax;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-    public static void Clear() { has = false; }
+    public static void Clear() { has = false; armed = true; bonusMax = 0f; }
 
     public static void Store(PlayerStats s)
     {
         has = true;
         coins = s.coins; potions = s.potions; maxPotions = s.maxPotions; lockpicks = s.lockpicks;
         health = s.Health.CurrentHealth; maxHealth = s.Health.maxHealth;
+        var pc = s.GetComponent<PlayerCombat>();
+        armed = pc == null || pc.Armed;
+        bonusMax = s.bonusMaxHealth;
     }
 
     /// <summary>Apply to a freshly loaded player. Returns false when there is nothing to restore.</summary>

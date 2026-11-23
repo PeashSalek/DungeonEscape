@@ -9,6 +9,8 @@ public class LevelStart : MonoBehaviour
 {
     public string levelTitle = "The Prison";
     public string levelSubtitle = "";
+    [Tooltip("Kael starts this level without his sword unless he already found it (new game in the Prison).")]
+    public bool startUnarmed = false;
 
     void Start()
     {
@@ -19,9 +21,13 @@ public class LevelStart : MonoBehaviour
         if (RunStats.Instance == null) new GameObject("RunStats").AddComponent<RunStats>();
 
         var save = SaveSystem.CurrentRun;
+        bool armed = !startUnarmed;
+        float armourBonus = 0f;
         if (save != null && save.scene == gameObject.scene.name)
         {
             SaveSystem.ApplyToPlayer(save, stats);
+            armed = save.armed || !startUnarmed;
+            armourBonus = save.bonusMaxHealth;
             foreach (var b in FindObjectsByType<Brazier>())
                 if (b.checkpointId == save.checkpointId)
                 {
@@ -31,7 +37,15 @@ public class LevelStart : MonoBehaviour
                     Respawner.SetCheckpoint(pos, t.rotation);
                 }
         }
-        else PlayerCarryOver.Restore(stats);
+        else if (PlayerCarryOver.Restore(stats))
+        {
+            armed = PlayerCarryOver.Armed || !startUnarmed;
+            armourBonus = PlayerCarryOver.BonusMaxHealth;
+        }
+
+        var combat = stats.GetComponent<PlayerCombat>();
+        if (combat != null) combat.SetArmed(armed);
+        if (armourBonus > 0f) stats.GrantMaxHealth(armourBonus);
 
         RunUpgrades.Apply(stats);
         BlessingSystem.Instance.ApplyAll(stats);

@@ -60,6 +60,19 @@ public static class AnimatorFactory
             heavy = "Sword_Attack", dodge = "Roll", hit = "Hit_Chest", hitHeavy = "Hit_Knockback",
             death = "Death01", jump = "Jump_Loop", consume = "Consume", walkSpeed = 4f, runSpeed = 7f,
         });
+        // Before Kael finds his sword: jab, cross, hook; the hook doubles as the heavy punch.
+        Build("PlayerUnarmed", new ClipSet
+        {
+            idle = "Idle_Loop", walk = "Jog_Fwd_Loop", run = "Sprint_Loop",
+            attacks = new[] { "Punch_Jab", "Punch_Cross", "Melee_Hook" },
+            heavy = "Melee_Hook", dodge = "Roll", hit = "Hit_Chest", hitHeavy = "Hit_Knockback",
+            death = "Death01", jump = "Jump_Loop", consume = "Consume", walkSpeed = 4f, runSpeed = 7f,
+        });
+        Build("SkeletonBrawler", new ClipSet
+        {
+            idle = "Idle_Loop", walk = "Walk_Loop", run = "Jog_Fwd_Loop",
+            attacks = new[] { "Punch_Jab" }, hit = "Hit_Chest", death = "Death01", runSpeed = 3.4f, attackHitTime = 0.45f,
+        });
         Build("SkeletonWarrior", new ClipSet
         {
             idle = "Sword_Idle", walk = "Walk_Loop", run = "Jog_Fwd_Loop",

@@ -239,6 +239,16 @@ public class EnemyAI : MonoBehaviour
         return true;
     }
 
+    /// <summary>Ambushers already know where the player is: go straight for them.</summary>
+    public void Alert(Transform target)
+    {
+        if (CurrentState == State.Dead || target == null) return;
+        Target = target;
+        lastKnownPosition = target.position;
+        lastSeenTime = Time.time;
+        SetState(State.Chase);
+    }
+
     void SetState(State s)
     {
         CurrentState = s;
@@ -417,11 +427,44 @@ public class EnemyAI : MonoBehaviour
             CorpseSettle.Begin(gameObject, animator);
         }
         else StartCoroutine(FallOver());
+        DropWeapon();
 
         DropLoot();
         Died?.Invoke(this);
         GameEvents.RaiseEnemyKilled(this);
         Destroy(gameObject, corpseLifetime);
+    }
+
+    /// <summary>The weapon falls out of the dead hand and lies flat on the floor.</summary>
+    void DropWeapon()
+    {
+        foreach (var t in GetComponentsInChildren<Transform>(true))
+        {
+            if (t.name != "Sword") continue;
+            var sword = t;
+            Vector3 start = sword.position;
+            float floor = transform.position.y;
+            if (Physics.Raycast(start + Vector3.up * 0.5f, Vector3.down, out var hit, 4f, ~0, QueryTriggerInteraction.Ignore)) floor = hit.point.y;
+            Vector3 side = transform.right * (Random.value < 0.5f ? -0.6f : 0.6f);
+            Vector3 end = new Vector3(start.x, floor + 0.04f, start.z) + side;
+            Quaternion endRot = Quaternion.Euler(0f, Random.Range(0f, 360f), 90f); // blade (local Y) lying flat
+            sword.SetParent(null, true);
+            StartCoroutine(FallTo(sword, end, endRot));
+            Destroy(sword.gameObject, corpseLifetime);
+            break;
+        }
+    }
+
+    static IEnumerator FallTo(Transform t, Vector3 end, Quaternion endRot)
+    {
+        Vector3 start = t.position; Quaternion startRot = t.rotation;
+        for (float k = 0f; k < 1f && t != null; k += Time.deltaTime / 0.35f)
+        {
+            t.position = Vector3.Lerp(start, end, k * k);
+            t.rotation = Quaternion.Slerp(startRot, endRot, k);
+            yield return null;
+        }
+        if (t != null) { t.position = end; t.rotation = endRot; }
     }
 
     IEnumerator FallOver()

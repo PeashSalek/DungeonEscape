@@ -11,6 +11,8 @@ public class RunData
     public string checkpointId;
     public int coins, potions, maxPotions, lockpicks;
     public float healthFraction = 1f;
+    public bool armed = true;
+    public float bonusMaxHealth;
     public List<string> keys = new List<string>();
     public List<string> blessings = new List<string>();
     public int kills, deaths;
@@ -42,6 +44,8 @@ public static class SaveSystem
             maxPotions = stats.maxPotions,
             lockpicks = stats.lockpicks,
             healthFraction = 1f,
+            armed = stats.GetComponent<PlayerCombat>() == null || stats.GetComponent<PlayerCombat>().Armed,
+            bonusMaxHealth = stats.bonusMaxHealth,
             keys = new List<string>(stats.Keys),
             blessings = BlessingSystem.Instance != null ? new List<string>(BlessingSystem.Instance.active) : new List<string>(),
             savedAt = DateTime.Now.ToString("yyyy-MM-dd HH:mm"),

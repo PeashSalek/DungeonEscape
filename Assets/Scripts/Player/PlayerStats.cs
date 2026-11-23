@@ -40,6 +40,9 @@ public class PlayerStats : MonoBehaviour
     public int lockpicks = 1;
     readonly HashSet<string> keys = new HashSet<string>();
 
+    /// <summary>Extra maximum health from armour found in the story (kept across levels and saves).</summary>
+    [NonSerialized] public float bonusMaxHealth;
+
     public float Stamina { get; private set; }
     public float StaminaNormalized => maxStamina > 0 ? Stamina / maxStamina : 0f;
     public IEnumerable<string> Keys => keys;
@@ -150,4 +153,12 @@ public class PlayerStats : MonoBehaviour
     }
 
     public void NotifyChanged() => Changed?.Invoke();
+
+    /// <summary>Armour pickup: raises maximum health and fills it.</summary>
+    public void GrantMaxHealth(float amount)
+    {
+        bonusMaxHealth += amount;
+        Health.SetMaxHealth(Health.maxHealth + amount, true);
+        NotifyChanged();
+    }
 }

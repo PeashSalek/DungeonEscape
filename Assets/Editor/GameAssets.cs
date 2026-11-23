@@ -228,7 +228,10 @@ public static class GameAssets
             var knightAnim = model.GetComponentInChildren<Animator>();
             if (knightAnim != null) knightAnim.cullingMode = AnimatorCullingMode.AlwaysAnimate;
         }
-        AttachSword(model, 0.9f, Steel, Gold);
+        var playerSword = AttachSword(model, 0.9f, Steel, Gold);
+        combat.weaponVisual = playerSword != null ? playerSword.gameObject : null;
+        combat.armedController = AnimatorFactory.Load("Player");
+        combat.unarmedController = AnimatorFactory.Load("PlayerUnarmed");
         // Soft light that follows the knight so he stays readable in dark rooms.
         var lamp = new GameObject("PlayerLight").AddComponent<Light>();
         lamp.transform.SetParent(root.transform, false);
@@ -248,6 +251,7 @@ public static class GameAssets
         public Color tint;
         public Projectile projectile;
         public bool sword = true;
+        public string prefabName;          // defaults to type (several prefabs can share one model)
         public System.Action<EnemyAI> tune;
     }
 
@@ -272,13 +276,14 @@ public static class GameAssets
         ai.growlSound = s.growl;
         ai.deathSound = s.death;
         s.tune?.Invoke(ai);
-        var prefab = PrefabUtility.SaveAsPrefabAsset(root, $"{PrefabDir}/Enemies/{s.type}.prefab");
+        var prefab = PrefabUtility.SaveAsPrefabAsset(root, $"{PrefabDir}/Enemies/{s.prefabName ?? s.type}.prefab");
         Object.DestroyImmediate(root);
         return prefab;
     }
 
     public static GameObject BossPrefab(string name, string title, string type, string controller, float hp, float height, Color tint,
-        Projectile orb, GameObject[] summons, float speed, string modelType = null, Color? recolor = null, Color? glow = null)
+        Projectile orb, GameObject[] summons, float speed, string modelType = null, Color? recolor = null, Color? glow = null,
+        System.Action<GameObject, BossAI> tune = null)
     {
         Directory.CreateDirectory(PrefabDir + "/Enemies");
         var root = new GameObject(name);
@@ -297,6 +302,7 @@ public static class GameAssets
         boss.moveSpeed = speed;
         boss.animator = model.GetComponentInChildren<Animator>();
         boss.flashRenderers = model.GetComponentsInChildren<Renderer>();
+        tune?.Invoke(model, boss);
         var prefab = PrefabUtility.SaveAsPrefabAsset(root, $"{PrefabDir}/Enemies/{type}.prefab");
         Object.DestroyImmediate(root);
         return prefab;
@@ -330,6 +336,49 @@ public static class GameAssets
             }
             r.sharedMaterials = arr;
         }
+    }
+
+    /// <summary>
+    /// The Dawn Fox companion, built from simple shapes until an animated model is imported
+    /// (Assets/Prefabs/Fox.prefab). Body parts are kept separate so the script can bob and wag them.
+    /// </summary>
+    public static GameObject BuildFox()
+    {
+        var fur = Solid("FoxFur", new Color(0.86f, 0.42f, 0.12f), null, 0.25f);
+        var white = Solid("FoxWhite", new Color(0.95f, 0.92f, 0.86f), null, 0.25f);
+        var dark = Solid("FoxDark", new Color(0.12f, 0.08f, 0.06f), null, 0.2f);
+        var root = new GameObject("Dawn Fox");
+        var agent = root.AddComponent<NavMeshAgent>();
+        agent.radius = 0.3f; agent.height = 0.7f; agent.speed = 5f; agent.angularSpeed = 720f; agent.acceleration = 20f;
+        agent.stoppingDistance = 0.6f; agent.avoidancePriority = 99; agent.obstacleAvoidanceType = ObstacleAvoidanceType.LowQualityObstacleAvoidance;
+        var body = new GameObject("Body").transform; body.SetParent(root.transform, false); body.localPosition = new Vector3(0, 0.42f, 0);
+        var torso = Child(body, PrimitiveType.Capsule, "Torso", Vector3.zero, new Vector3(0.32f, 0.38f, 0.32f), fur, false);
+        torso.transform.localRotation = Quaternion.Euler(90, 0, 0);
+        Child(body, PrimitiveType.Sphere, "Chest", new Vector3(0, -0.05f, 0.24f), new Vector3(0.26f, 0.26f, 0.26f), white, false);
+        var head = Child(body, PrimitiveType.Sphere, "Head", new Vector3(0, 0.16f, 0.42f), new Vector3(0.26f, 0.24f, 0.26f), fur, false);
+        Child(head.transform, PrimitiveType.Cube, "Snout", new Vector3(0, -0.15f, 0.55f), new Vector3(0.45f, 0.4f, 0.7f), white, false);
+        Child(head.transform, PrimitiveType.Sphere, "Nose", new Vector3(0, -0.12f, 0.92f), new Vector3(0.16f, 0.16f, 0.16f), dark, false);
+        foreach (float side in new[] { -1f, 1f })
+        {
+            var ear = Child(head.transform, PrimitiveType.Cube, "Ear", new Vector3(0.28f * side, 0.55f, -0.05f), new Vector3(0.22f, 0.5f, 0.1f), dark, false);
+            ear.transform.localRotation = Quaternion.Euler(0, 0, -18f * side);
+            Child(head.transform, PrimitiveType.Sphere, "Eye", new Vector3(0.22f * side, 0.12f, 0.42f), new Vector3(0.11f, 0.11f, 0.11f), dark, false);
+        }
+        foreach (var (x, z) in new[] { (-0.1f, 0.2f), (0.1f, 0.2f), (-0.1f, -0.2f), (0.1f, -0.2f) })
+            Child(root.transform, PrimitiveType.Cylinder, "Leg", new Vector3(x, 0.15f, z), new Vector3(0.07f, 0.15f, 0.07f), dark, false);
+        var tail = new GameObject("Tail").transform; tail.SetParent(body, false); tail.localPosition = new Vector3(0, 0.05f, -0.3f);
+        var t1 = Child(tail, PrimitiveType.Capsule, "TailFur", new Vector3(0, 0, -0.22f), new Vector3(0.18f, 0.24f, 0.18f), fur, false);
+        t1.transform.localRotation = Quaternion.Euler(90, 0, 0);
+        Child(tail, PrimitiveType.Sphere, "TailTip", new Vector3(0, 0, -0.45f), new Vector3(0.16f, 0.16f, 0.16f), white, false);
+        var glow = new GameObject("Glow").AddComponent<Light>();
+        glow.transform.SetParent(root.transform, false); glow.transform.localPosition = new Vector3(0, 0.8f, 0);
+        glow.type = LightType.Point; glow.range = 7f; glow.color = new Color(1f, 0.72f, 0.3f); glow.shadows = LightShadows.None;
+        var fox = root.AddComponent<FoxCompanion>();
+        fox.body = body; fox.tail = tail; fox.glowLight = glow;
+        fox.glowRenderers = root.GetComponentsInChildren<Renderer>();
+        var prefab = PrefabUtility.SaveAsPrefabAsset(root, PrefabDir + "/Fox.prefab");
+        Object.DestroyImmediate(root);
+        return prefab;
     }
 
     public static Projectile ProjectilePrefab(string name, Vector3 scale, Material mat, float speed, float homing, PrimitiveType shape, Color? light)
@@ -379,6 +428,42 @@ public static class GameAssets
             new[] { horror, warrior }, 3.2f);
         BossPrefab("The Overlord", "The Overlord, Champion of the Trial", "Overlord", "Overlord", 500, 2.7f, new Color(0.15f, 0.13f, 0.13f), kingOrb,
             new[] { warrior, warrior }, 3.5f, "DarkMage", new Color(0.75f, 0.35f, 0.32f), new Color(0.35f, 0.02f, 0.02f));
+
+        // Level 1: unarmed skeletons Kael fights with his fists before he finds his sword.
+        EnemyPrefab(new EnemySpec { name = "Unarmed Skeleton", type = "SkeletonWarrior", controller = "SkeletonBrawler", prefabName = "SkeletonBrawler",
+            style = EnemyAI.AttackStyle.Melee, hp = 32, tint = bone, sword = false,
+            tune = ai => { ai.attackDamage = 6; ai.attackWindup = 0.7f; ai.attackCooldown = 1.7f; ai.attackRange = 1.5f; ai.chaseSpeed = 3f; ai.coinDrop = new Vector2Int(1, 4); ai.poiseHits = 1; } });
+
+        // Level 1 boss: Warden Gorrik, the jailer (easy boss). A cursed brute in iron with a mace.
+        BossPrefab("Warden Gorrik", "Warden Gorrik, the Jailer", "Gorrik", "Overlord", 380, 2.5f, new Color(0.3f, 0.3f, 0.32f), null,
+            new[] { warrior, warrior }, 3.0f, "CursedBrute", new Color(0.62f, 0.64f, 0.72f), new Color(0.02f, 0.03f, 0.08f),
+            (model, boss) =>
+            {
+                boss.comboDamage = 9f; boss.slamDamage = 18f; boss.chargeDamage = 14f; boss.pauseBetweenAttacks = 1.5f;
+                boss.roarSound = "brute_growl";
+                var sword = model.GetComponentsInChildren<Transform>().FirstOrDefault(t => t.name == "Sword");
+                if (sword != null)
+                {
+                    // Turn the attached blade into a mace: iron haft with a heavy spiked head.
+                    foreach (Transform part in sword) if (part.name == "Blade") { part.localScale = new Vector3(0.07f, 1.2f, 0.07f); part.localPosition = new Vector3(0, 0.7f, 0); }
+                    var head = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+                    head.name = "MaceHead"; Object.DestroyImmediate(head.GetComponent<Collider>());
+                    head.transform.SetParent(sword, false);
+                    head.transform.localPosition = new Vector3(0, 1.35f, 0); head.transform.localScale = Vector3.one * 0.32f;
+                    head.GetComponent<Renderer>().sharedMaterial = DarkIron;
+                    for (int i = 0; i < 6; i++)
+                    {
+                        var spike = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                        Object.DestroyImmediate(spike.GetComponent<Collider>());
+                        spike.transform.SetParent(head.transform, false);
+                        spike.transform.localRotation = Quaternion.Euler(i * 60f, i * 37f, 45f);
+                        spike.transform.localScale = new Vector3(0.25f, 1.5f, 0.25f);
+                        spike.GetComponent<Renderer>().sharedMaterial = Steel;
+                    }
+                }
+            });
+
+        BuildFox();
 
         // Additive particle material for hit sparks (loaded at runtime from Resources).
         System.IO.Directory.CreateDirectory("Assets/Resources/FX");

@@ -31,6 +31,24 @@ public class PlayerCombat : MonoBehaviour
     };
     public AttackData heavy = new AttackData { windup = 0.55f, active = 0.2f, recovery = 0.55f, range = 1.8f, radius = 1.5f, knockback = 1.5f, forwardStep = 2.5f };
 
+    [Header("Fists (before Kael finds his sword)")]
+    public AttackData[] fistCombo =
+    {
+        // Jab, cross, hook (Quaternius Punch_Jab / Punch_Cross / Melee_Hook).
+        new AttackData { windup = 0.1f, active = 0.1f, recovery = 0.16f, range = 1.2f, radius = 0.9f, knockback = 0.3f, forwardStep = 1.2f },
+        new AttackData { windup = 0.12f, active = 0.1f, recovery = 0.2f, range = 1.2f, radius = 0.9f, knockback = 0.35f, forwardStep = 1.2f },
+        new AttackData { windup = 0.28f, active = 0.14f, recovery = 0.35f, range = 1.3f, radius = 1.0f, knockback = 1.0f, forwardStep = 1.6f },
+    };
+    [Tooltip("Heavy punch: slow, but it knocks enemies well back.")]
+    public AttackData fistHeavy = new AttackData { windup = 0.45f, active = 0.16f, recovery = 0.45f, range = 1.4f, radius = 1.1f, knockback = 2.6f, forwardStep = 2f };
+    public float fistDamageMultiplier = 0.5f;
+
+    [Header("Weapon state")]
+    public RuntimeAnimatorController armedController;
+    public RuntimeAnimatorController unarmedController;
+    public GameObject weaponVisual;
+    public bool Armed { get; private set; } = true;
+
     [Tooltip("Time after an attack in which the next combo input is accepted.")]
     public float comboWindow = 0.45f;
     public float lockOnRange = 14f;
@@ -87,7 +105,7 @@ public class PlayerCombat : MonoBehaviour
 
     void Update()
     {
-        if (health.IsDead || Time.timeScale == 0f) return;
+        if (health.IsDead || Time.timeScale == 0f || Dialogue.Active) return;
 
         HandleLockOn();
 
@@ -105,18 +123,20 @@ public class PlayerCombat : MonoBehaviour
         else if (GameInput.HeavyAttack.WasPressedThisFrame() && !IsAttacking)
         {
             if (stats.TryUseStamina(stats.heavyAttackCost))
-                attackRoutine = StartCoroutine(DoAttack(heavy, stats.heavyDamage, true, -1));
+                attackRoutine = StartCoroutine(DoAttack(Armed ? heavy : fistHeavy,
+                    stats.heavyDamage * (Armed ? 1f : fistDamageMultiplier), true, -1));
         }
     }
 
     void StartLight()
     {
         if (!stats.TryUseStamina(stats.lightAttackCost)) return;
-        if (Time.time - lastAttackEnd > comboWindow) comboIndex = 0;
-        var data = lightCombo[comboIndex];
-        float damage = stats.lightDamage * (comboIndex == lightCombo.Length - 1 ? 1.4f : 1f);
+        var combo = Armed ? lightCombo : fistCombo;
+        if (Time.time - lastAttackEnd > comboWindow || comboIndex >= combo.Length) comboIndex = 0;
+        var data = combo[comboIndex];
+        float damage = stats.lightDamage * (comboIndex == combo.Length - 1 ? 1.4f : 1f) * (Armed ? 1f : fistDamageMultiplier);
         attackRoutine = StartCoroutine(DoAttack(data, damage, false, comboIndex));
-        comboIndex = (comboIndex + 1) % lightCombo.Length;
+        comboIndex = (comboIndex + 1) % combo.Length;
     }
 
     IEnumerator DoAttack(AttackData data, float damage, bool isHeavy, int combo)
@@ -153,7 +173,7 @@ public class PlayerCombat : MonoBehaviour
             if (t >= data.windup && !swingSoundPlayed)
             {
                 swingSoundPlayed = true;
-                AudioManager.Play("swing", transform.position, isHeavy ? 1f : 0.8f, isHeavy ? 0.02f : 0.1f);
+                AudioManager.Play("swing", transform.position, (isHeavy ? 1f : 0.8f) * (Armed ? 1f : 0.45f), isHeavy ? 0.02f : 0.1f);
             }
             if (t >= data.windup && t <= data.windup + data.active)
             {
@@ -171,7 +191,7 @@ public class PlayerCombat : MonoBehaviour
             }
 
             // Allow chaining the next light attack during recovery.
-            if (queuedLight && t >= data.windup + data.active && !isHeavy && combo >= 0 && combo < lightCombo.Length - 1)
+            if (queuedLight && t >= data.windup + data.active && !isHeavy && combo >= 0 && combo < (Armed ? lightCombo : fistCombo).Length - 1)
                 break;
 
             yield return null;
@@ -187,6 +207,21 @@ public class PlayerCombat : MonoBehaviour
         {
             queuedLight = false;
             StartLight();
+        }
+    }
+
+    /// <summary>Switch between fist fighting and the sword (Kael starts the game unarmed).</summary>
+    public void SetArmed(bool armed)
+    {
+        Armed = armed;
+        comboIndex = 0;
+        if (weaponVisual != null) weaponVisual.SetActive(armed);
+        var ctrl = armed ? armedController : unarmedController;
+        if (animator != null && ctrl != null && animator.runtimeAnimatorController != ctrl)
+        {
+            animator.runtimeAnimatorController = ctrl;
+            animator.Rebind();
+            animator.Update(0f);
         }
     }
 

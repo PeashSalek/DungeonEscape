@@ -102,6 +102,15 @@ public class PlayerMovement : MonoBehaviour
         }
         if (cameraTransform == null && Camera.main != null) cameraTransform = Camera.main.transform;
 
+        if (Dialogue.Active)
+        {
+            Velocity = Vector3.zero;
+            HandleGravity();
+            ApplyMove();
+            UpdateAnimator();
+            return;
+        }
+
         HandleDodgeInput();
         HandleMovement();
         HandleJump();
