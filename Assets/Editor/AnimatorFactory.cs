@@ -19,6 +19,8 @@ public static class AnimatorFactory
     {
         public string idle, walk, run, heavy, dodge, hit, hitHeavy, death, jump, consume;
         public string[] attacks;
+        // Extra named states for cutscenes: (state name, clip, returns to locomotion when done).
+        public (string state, string clip, bool back)[] extras;
         // Direct clips (used for models with their own Generic animations).
         public AnimationClip idleClip, walkClip, runClip, hitClip, deathClip;
         public AnimationClip[] attackClips;
@@ -110,6 +112,18 @@ public static class AnimatorFactory
             attacks = new[] { "Sword_Attack", "Sword_Regular_Combo", "Shield_Dash_RM" },
             hit = "Hit_Chest", death = "Death01", runSpeed = 3.6f, attackHitTime = 0.7f,
         });
+        // Cutscene actors (Kael and his friends in the opening). Extra states are played by name.
+        var cutsceneExtras = new (string, string, bool)[]
+        {
+            ("Sit", "Sitting_Idle_Loop", false), ("SitTalk", "Sitting_Talking_Loop", false), ("Talk", "Idle_Talking_Loop", false),
+            ("Arms", "Idle_FoldArms_Loop", false), ("Interact", "Interact", true), ("Push", "Push_Loop", false),
+            ("Knockback", "Hit_Knockback", false), ("GetUp", "LayToIdle", true), ("Crouch", "Crouch_Idle_Loop", false),
+            ("Cast", "Spell_Simple_Idle_Loop", false), ("Ready", "Sword_Idle", false), ("Yes", "Yes", true), ("No", "Idle_No_Loop", false),
+        };
+        Build("Cutscene", new ClipSet { idle = "Idle_Loop", walk = "Walk_Loop", run = "Jog_Fwd_Loop", attacks = new[] { "Sword_Attack" },
+            hit = "Hit_Chest", death = "Death01", extras = cutsceneExtras });
+        Build("CutsceneTorch", new ClipSet { idle = "Idle_Torch_Loop", walk = "Walk_Loop", run = "Jog_Fwd_Loop", attacks = new string[0],
+            hit = "Hit_Chest", death = "Death01", extras = cutsceneExtras });
         Build("Merchant", new ClipSet { idle = "Idle_Talking_Loop", walk = "Walk_Loop", run = "Walk_Loop", attacks = new string[0], hit = "Hit_Chest", death = "Death01" });
         AssetDatabase.SaveAssets();
         Debug.Log("[AnimatorFactory] Built controllers in " + Dir);
@@ -223,6 +237,17 @@ public static class AnimatorFactory
         td.AddCondition(AnimatorConditionMode.If, 0, "Die");
         td.duration = 0.1f;
         td.canTransitionToSelf = false;
+
+        if (set.extras != null)
+            for (int i = 0; i < set.extras.Length; i++)
+            {
+                var x = set.extras[i];
+                var clip = Clip(x.clip);
+                if (clip == null) continue;
+                var pos = new Vector3(900, -150 + i * 60);
+                if (x.back) OneShot(sm, x.state, clip, loco, 1f, pos);
+                else sm.AddState(x.state, pos).motion = clip;
+            }
 
         EditorUtility.SetDirty(ac);
         return ac;

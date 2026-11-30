@@ -105,18 +105,26 @@ public static class LevelMaps
         "#######",
     };
 
-    public static readonly string[] IntroHall =
+    // Opening cutscene: the road and courtyard (south), the castle gate (D) and the dark entry hall
+    // where the ambush waits (north). Bottom left: the cell where Kael wakes.
+    public static readonly string[] IntroGate =
     {
-        "###############",
-        "#.#.#.#.#.#.#.#",
-        "#.............#",
-        "#.............#",
-        "#.#.#.#.#.#.#.#",
-        "#######.#######",
-        "######...######",
-        "######.O.######",
-        "######...######",
-        "###############",
+        "#################",
+        "######.....######",
+        "######.....######",
+        "######.....######",
+        "########D########",
+        "######.....######",
+        "#####.......#####",
+        "#####.......#####",
+        "#####.......#####",
+        "#####.......#####",
+        "#####.......#####",
+        "######.....######",
+        "#################",
+        "#################",
+        "##..#############",
+        "#################",
     };
 
     public static readonly string[] EndingHall =

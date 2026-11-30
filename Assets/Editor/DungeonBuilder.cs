@@ -250,35 +250,189 @@ public static class DungeonBuilder
 
     public static void BuildIntro()
     {
-        var l = new Level { scene = GameFlow.Intro, map = LevelMaps.IntroHall, player = false, systems = false };
+        var l = new Level { scene = GameFlow.Intro, map = LevelMaps.IntroGate, player = false, systems = false,
+            theme = new Theme { wallHeight = 8f, ceiling = false, ambient = new Color(0.22f, 0.24f, 0.33f), fog = new Color(0.04f, 0.05f, 0.09f), fogDensity = 0.016f } };
         Begin(l);
-        var king = Place(AssetDatabase.LoadAssetAtPath<GameObject>(GameAssets.PrefabDir + "/Enemies/ForgottenKing.prefab"), bossPoint.position, Quaternion.Euler(0, 180, 0));
-        Object.DestroyImmediate(king.GetComponent<BossAI>());
-        Object.DestroyImmediate(king.GetComponent<NavMeshAgent>());
-        Object.DestroyImmediate(king.GetComponent<Health>());
+        string e = GameAssets.PrefabDir + "/Enemies/";
+        Vector3 G = CellPos(4, 8), N = Vector3.forward, E = Vector3.right;
+        var gate = entities.GetComponentsInChildren<Door>().OrderBy(d => (d.transform.position - G).sqrMagnitude).First();
+
+        // Moonlight over the courtyard.
+        var moon = new GameObject("Moonlight").AddComponent<Light>();
+        moon.transform.SetParent(root);
+        moon.type = LightType.Directional; moon.color = new Color(0.5f, 0.6f, 0.85f); moon.intensity = 0.8f; moon.shadows = LightShadows.Soft;
+        moon.transform.rotation = Quaternion.Euler(38f, 155f, 0f);
+
+        // The four friends start at the far end of the road.
+        Quaternion north = Quaternion.LookRotation(N);
+        var kaelObj = GameAssets.BuildPlayer(G - N * 24f, north);
+        kaelObj.name = "Kael";
+        StripGameplay(kaelObj);
+        kaelObj.transform.SetParent(entities, true);
+        var kaelAnim = kaelObj.GetComponentInChildren<Animator>();
+        if (kaelAnim != null) kaelAnim.runtimeAnimatorController = AnimatorFactory.Load("Cutscene");
+        var kael = kaelObj.AddComponent<CutsceneActor>();
+        kael.animator = kaelAnim;
+
+        var brann = Friend("Brann", "Brann", "Cutscene", 1.95f, new Color(0.55f, 0.32f, 0.22f), G - N * 25f - E * 1.3f, north, out var brannModel);
+        GameAssets.AttachSword(brannModel, 1.15f, GameAssets.Steel, GameAssets.DarkIron);
+        var lyra = Friend("Lyra", "Lyra_F", "Cutscene", 1.72f, new Color(0.25f, 0.45f, 0.3f), G - N * 24.6f + E * 1.2f, north, out var lyraModel);
+        GameAssets.AttachSword(lyraModel, 0.4f, GameAssets.Steel, GameAssets.Gold);
+        var elric = Friend("Elric", "Elric", "CutsceneTorch", 1.8f, new Color(0.25f, 0.28f, 0.55f), G - N * 26f + E * 0.2f, north, out var elricModel);
+        AttachTorch(elricModel);
+
+        // Where they stop at the gate, all turned towards the middle of the group.
+        Vector3 centre = G - N * 7.7f;
+        var kaelStop = Marker("KaelStop", G - N * 6.5f + E * 0.2f, centre);
+        var brannStop = Marker("BrannStop", G - N * 7.6f - E * 2.4f, centre);
+        var lyraStop = Marker("LyraStop", G - N * 7.4f + E * 2.3f, centre);
+        var elricStop = Marker("ElricStop", G - N * 9.2f + E * 0.3f, centre);
+        // Brann's seat: an old crate.
+        Box(geo, "Crate", brannStop.position - brannStop.forward * 0.38f + Vector3.up * 0.22f, new Vector3(0.6f, 0.44f, 0.6f),
+            GameAssets.Solid("CrateWood", new Color(0.36f, 0.25f, 0.15f)));
+
+        // The ambush waiting in the dark hall.
+        Quaternion south = Quaternion.LookRotation(-N);
+        var archers = new[] { G + N * 6f - E * 1.6f, G + N * 6.5f + E * 1.8f, G + N * 9f + E * 0.4f }
+            .Select(p => Actorize(Place(AssetDatabase.LoadAssetAtPath<GameObject>(e + "SkeletonArcher.prefab"), p, south), 1.6f)).ToArray();
+        var mages = new[] { G + N * 8f, G + N * 9.5f - E * 2f, G + N * 9.5f + E * 2f }
+            .Select(p => Actorize(Place(AssetDatabase.LoadAssetAtPath<GameObject>(e + "DarkMage.prefab"), p, south), 1.6f)).ToArray();
+        var gorrik = Actorize(Place(AssetDatabase.LoadAssetAtPath<GameObject>(e + "Gorrik.prefab"), G + N * 11f, south), 0f);
+
+        // Kael's cell (bars between the cell and the corridor), seen after Gorrik's blow.
+        Vector3 c0 = CellPos(14, 2), c1 = CellPos(14, 3);
+        Box(geo, "CellCeiling", (c0 + c1) / 2f + Vector3.up * 3.6f, new Vector3(Cell * 2f, 0.3f, Cell), GameAssets.Textured("Ceil_" + l.theme.wallTex, l.theme.wallTex, new Vector2(2, 2), l.theme.wallTint * 0.45f));
+        float barX = c0.x + Cell / 2f + 0.8f;
+        for (float z = c0.z - Cell / 2f + 0.15f; z < c0.z + Cell / 2f; z += 0.32f)
+            Box(geo, "Bar", new Vector3(barX, 1.8f, z), new Vector3(0.06f, 3.6f, 0.06f), GameAssets.DarkIron);
+        Box(geo, "BarRail", new Vector3(barX, 3.4f, c0.z), new Vector3(0.1f, 0.1f, Cell), GameAssets.DarkIron);
+        Box(geo, "Straw", c0 + new Vector3(-0.6f, 0.03f, 0.4f), new Vector3(1.6f, 0.06f, 2.2f), GameAssets.Solid("Straw", new Color(0.45f, 0.38f, 0.2f)), false);
+        var cellLight = new GameObject("CellLight").AddComponent<Light>();
+        cellLight.transform.SetParent(root);
+        cellLight.transform.position = c1 + new Vector3(0.8f, 2.6f, 0);
+        cellLight.color = new Color(1f, 0.6f, 0.3f); cellLight.range = 9f; cellLight.intensity = 2.2f;
+        var cellSpot = Marker("CellSpot", c0 + new Vector3(0.6f, 0, -0.4f), c0 + new Vector3(-3f, 0, -0.4f));
+        var cellCam = new GameObject("CellCam").transform; cellCam.SetParent(root);
+        cellCam.position = c0 + new Vector3(-1.4f, 0.9f, 1.2f);
+
         var cam = MakeCamera(false);
-        Vector3 c0 = CellPos(2, 1), c1 = CellPos(2, 13), k = bossPoint.position;
-        var path = new[]
-        {
-            Waypoint("Shot0", c0 + new Vector3(0, 3.5f, 0), c1),
-            Waypoint("Shot1", CellPos(2, 7) + new Vector3(0, 2.2f, 0), CellPos(3, 7)),
-            Waypoint("Shot2", CellPos(3, 7) + new Vector3(0, 1.6f, 0), k + Vector3.up * 2),
-            Waypoint("Shot3", k + new Vector3(0, 2.6f, -5f), k + Vector3.up * 2.2f),
-            Waypoint("Shot4", k + new Vector3(0, 2.4f, -2.6f), k + Vector3.up * 2.4f),
-        };
-        cam.transform.SetPositionAndRotation(path[0].position, path[0].rotation);
+        cam.transform.position = G - N * 20f - E * 6f + Vector3.up * 9f;
+        cam.transform.LookAt(G + Vector3.up * 3f);
         var seq = new GameObject("Intro").AddComponent<StorySequence>();
         seq.transform.SetParent(root);
         seq.mode = StorySequence.Mode.Intro;
-        seq.cameraPath = path;
+        seq.cameraPath = new Transform[0];
+        seq.kael = kael; seq.brann = brann; seq.lyra = lyra; seq.elric = elric; seq.gorrik = gorrik;
+        seq.archers = archers; seq.mages = mages; seq.gate = gate;
+        seq.kaelStop = kaelStop; seq.brannStop = brannStop; seq.lyraStop = lyraStop; seq.elricStop = elricStop;
+        seq.cellSpot = cellSpot; seq.cellCam = cellCam;
+        seq.arrowFX = FxArrow(seq.transform); seq.orbFX = FxOrb(seq.transform); seq.blastFX = FxBlast(seq.transform);
         seq.lines = new[]
         {
             "Long ago, King Malgrath traded the lives of his people for a crown that could never be taken.",
-            "The curse that followed buried him, his castle and every soul inside it beneath the earth.",
-            "Now every trapped soul feeds the Forgotten King... and yours is next.",
-            "You wake in his prison. Break the curse - or become part of it.",
+            "The curse that followed buried his castle beneath the mountain, and every soul inside it.",
+            "But the legends say his treasure still waits in the deepest hall, for anyone brave enough... or foolish enough.",
+            "Tonight, four friends have come to claim it.",
         };
         Finish(false);
+    }
+
+    static CutsceneActor Friend(string name, string modelType, string controller, float height, Color tint, Vector3 pos, Quaternion rot, out GameObject model)
+    {
+        var go = new GameObject(name);
+        go.transform.SetParent(entities);
+        go.transform.SetPositionAndRotation(pos, rot);
+        model = GameAssets.AddModel(go.transform, modelType, controller, height, tint, name);
+        var a = go.AddComponent<CutsceneActor>();
+        a.animator = model.GetComponentInChildren<Animator>();
+        return a;
+    }
+
+    /// <summary>Turns a gameplay enemy into a puppet for a cutscene (no AI, no health). Optional red eyes.</summary>
+    static CutsceneActor Actorize(GameObject go, float eyeHeight)
+    {
+        for (int pass = 0; pass < 3; pass++)
+        {
+            var comps = go.GetComponents<MonoBehaviour>();
+            for (int i = comps.Length - 1; i >= 0; i--) Object.DestroyImmediate(comps[i]);
+        }
+        var agent = go.GetComponent<NavMeshAgent>();
+        if (agent != null) Object.DestroyImmediate(agent);
+        if (eyeHeight > 0f)
+        {
+            var eyes = new GameObject("Eyes").AddComponent<Light>();
+            eyes.transform.SetParent(go.transform, false);
+            eyes.transform.localPosition = new Vector3(0, eyeHeight, 0.35f);
+            eyes.color = new Color(1f, 0.15f, 0.1f); eyes.range = 2.2f; eyes.intensity = 4f; eyes.enabled = false;
+        }
+        var a = go.AddComponent<CutsceneActor>();
+        a.animator = go.GetComponentInChildren<Animator>();
+        return a;
+    }
+
+    static Transform Marker(string name, Vector3 pos, Vector3 lookAt)
+    {
+        var t = new GameObject(name).transform;
+        t.SetParent(root);
+        t.position = pos;
+        var d = lookAt - pos; d.y = 0;
+        t.rotation = Quaternion.LookRotation(d);
+        return t;
+    }
+
+    static void AttachTorch(GameObject model)
+    {
+        var anim = model.GetComponentInChildren<Animator>();
+        Transform hand = anim != null && anim.isHuman ? anim.GetBoneTransform(HumanBodyBones.RightHand) : null;
+        if (hand == null) return;
+        var torch = new GameObject("Torch").transform;
+        torch.SetParent(hand, false);
+        torch.localScale = Vector3.one / Mathf.Max(0.0001f, torch.lossyScale.x);
+        torch.localPosition = new Vector3(0, 0.08f, 0.02f) * torch.localScale.x;
+        GameAssets.Child(torch, PrimitiveType.Cylinder, "Stick", new Vector3(0, 0.15f, 0), new Vector3(0.04f, 0.25f, 0.04f), GameAssets.Solid("ArrowWood", new Color(0.45f, 0.33f, 0.2f)), false);
+        var col = new Color(1f, 0.58f, 0.25f);
+        GameAssets.Child(torch, PrimitiveType.Sphere, "Flame", new Vector3(0, 0.4f, 0), new Vector3(0.07f, 0.12f, 0.07f), GameAssets.Solid("TorchFlame", col, col * 2.5f), false);
+        var light = new GameObject("Light").AddComponent<Light>();
+        light.transform.SetParent(torch, false);
+        light.transform.localPosition = new Vector3(0, 0.5f, 0);
+        light.color = col; light.range = 9f; light.intensity = 2.6f; light.shadows = LightShadows.None;
+        light.gameObject.AddComponent<TorchFlicker>();
+    }
+
+    static GameObject FxArrow(Transform parent)
+    {
+        var go = new GameObject("ArrowFX");
+        go.transform.SetParent(parent, false);
+        GameAssets.Child(go.transform, PrimitiveType.Cube, "Shaft", Vector3.zero, new Vector3(0.035f, 0.035f, 0.8f), GameAssets.Solid("ArrowWood", new Color(0.45f, 0.33f, 0.2f)), false);
+        GameAssets.Child(go.transform, PrimitiveType.Cube, "Tip", new Vector3(0, 0, 0.42f), new Vector3(0.06f, 0.06f, 0.1f), GameAssets.Steel, false);
+        go.SetActive(false);
+        return go;
+    }
+
+    static GameObject FxOrb(Transform parent)
+    {
+        var go = new GameObject("OrbFX");
+        go.transform.SetParent(parent, false);
+        GameAssets.Child(go.transform, PrimitiveType.Sphere, "Ball", Vector3.zero, Vector3.one * 0.4f,
+            GameAssets.Solid("OrbPurple", new Color(0.5f, 0.15f, 0.9f), new Color(0.7f, 0.25f, 1f) * 4f), false);
+        var light = new GameObject("Light").AddComponent<Light>();
+        light.transform.SetParent(go.transform, false);
+        light.color = new Color(0.6f, 0.3f, 1f); light.range = 6f; light.intensity = 4f;
+        go.SetActive(false);
+        return go;
+    }
+
+    static GameObject FxBlast(Transform parent)
+    {
+        var go = new GameObject("BlastFX");
+        go.transform.SetParent(parent, false);
+        GameAssets.Child(go.transform, PrimitiveType.Sphere, "Ball", Vector3.zero, Vector3.one * 0.3f,
+            GameAssets.Solid("BlastFire", new Color(1f, 0.6f, 0.25f), new Color(1f, 0.55f, 0.2f) * 8f), false);
+        var light = new GameObject("Light").AddComponent<Light>();
+        light.transform.SetParent(go.transform, false);
+        light.color = new Color(1f, 0.6f, 0.3f); light.range = 22f; light.intensity = 40f;
+        go.SetActive(false);
+        return go;
     }
 
     public static void BuildEnding()

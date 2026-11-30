@@ -83,6 +83,11 @@ public static class GameAssets
             }
         }
         isPlaceholder = true;
+        if (type.EndsWith("_F"))
+        {
+            var f = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/ThirdParty/Quaternius/Mannequin_F.fbx");
+            if (f != null && f.GetComponentInChildren<SkinnedMeshRenderer>(true) != null) return f;
+        }
         return Mannequin();
     }
 

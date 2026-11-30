@@ -20,6 +20,7 @@ public class AutoShot : MonoBehaviour
                 var go = new GameObject("AutoShot");
                 DontDestroyOnLoad(go);
                 go.AddComponent<AutoShot>().folder = args[i + 1];
+                StorySequence.AllowSkip = false;
             }
     }
 
@@ -34,6 +35,16 @@ public class AutoShot : MonoBehaviour
             SceneManager.LoadScene(s);
             yield return new WaitForSecondsRealtime(3f);
             yield return Shot(s + "_1_view");
+            if (s == "Intro")
+            {
+                // The opening cutscene: a frame every 6 seconds until it hands over to the prison.
+                for (int i = 1; i <= 20 && SceneManager.GetActiveScene().name == "Intro"; i++)
+                {
+                    yield return new WaitForSecondsRealtime(6f);
+                    if (SceneManager.GetActiveScene().name == "Intro") yield return Shot("Intro_cut_" + (i * 6 + 3).ToString("000"));
+                }
+                continue;
+            }
 
             var player = FindAnyObjectByType<PlayerStats>();
             var cam = Camera.main;
