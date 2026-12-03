@@ -253,7 +253,7 @@ public static class DungeonBuilder
     public static void BuildIntro()
     {
         var l = new Level { scene = GameFlow.Intro, map = LevelMaps.IntroGate, player = false, systems = false,
-            theme = new Theme { wallHeight = 8f, ceiling = false, ambient = new Color(0.22f, 0.24f, 0.33f), fog = new Color(0.04f, 0.05f, 0.09f), fogDensity = 0.016f } };
+            theme = new Theme { wallHeight = 8f, ceiling = false, ambient = new Color(0.24f, 0.26f, 0.36f), fog = new Color(0.09f, 0.11f, 0.17f), fogDensity = 0.0065f } };
         Begin(l);
         string e = GameAssets.PrefabDir + "/Enemies/";
         Vector3 G = CellPos(4, 8), N = Vector3.forward, E = Vector3.right;
@@ -264,6 +264,23 @@ public static class DungeonBuilder
         moon.transform.SetParent(root);
         moon.type = LightType.Directional; moon.color = new Color(0.5f, 0.6f, 0.85f); moon.intensity = 0.8f; moon.shadows = LightShadows.Soft;
         moon.transform.rotation = Quaternion.Euler(38f, 155f, 0f);
+        BuildIntroScenery(moon);
+        // The courtyard (rows 5-12) is outdoors: low stone walls so the forest and mountains show around it.
+        var lowWall = GameAssets.Textured("LowWall_" + l.theme.wallTex, l.theme.wallTex, new Vector2(2, 0.45f), l.theme.wallTint);
+        foreach (Transform t in geo)
+        {
+            int row = Mathf.RoundToInt(-t.position.z / Cell);
+            if (t.name != "Wall" || row < 5 || row > 12) continue;
+            t.localScale = new Vector3(t.localScale.x, 1.4f, t.localScale.z);
+            t.position = new Vector3(t.position.x, 0.7f, t.position.z);
+            t.GetComponent<Renderer>().sharedMaterial = lowWall;
+        }
+        foreach (var t in entities.Cast<Transform>().Where(t => t.name == "Torch").ToList())
+        {
+            int row = Mathf.RoundToInt(-t.position.z / Cell);
+            if (row >= 5 && row <= 12) Object.DestroyImmediate(t.gameObject);
+        }
+        moon.intensity = 1.1f;
 
         // The four friends start at the far end of the road.
         Quaternion north = Quaternion.LookRotation(N);
@@ -318,6 +335,8 @@ public static class DungeonBuilder
         cellCam.position = c0 + new Vector3(-1.4f, 0.9f, 1.2f);
 
         var cam = MakeCamera(false);
+        cam.clearFlags = CameraClearFlags.Skybox;
+        cam.farClipPlane = 450f;
         cam.transform.position = G - N * 20f - E * 6f + Vector3.up * 9f;
         cam.transform.LookAt(G + Vector3.up * 3f);
         var seq = new GameObject("Intro").AddComponent<StorySequence>();
@@ -339,6 +358,185 @@ public static class DungeonBuilder
         Finish(false);
     }
 
+    // ================================================================ intro scenery
+
+    /// <summary>
+    /// The world around the castle gate in the opening: night sky, ground, a pine forest, a ring of
+    /// snowy mountains, and the castle itself (wings, keep, towers, battlements, lit windows) rising
+    /// behind the gate. Pure scenery, no colliders. Map rows 0-4 are the castle; the gate is (4, 8).
+    /// </summary>
+    static void BuildIntroScenery(Light moon)
+    {
+        var s = new GameObject("Scenery").transform;
+        s.SetParent(root);
+        var map = current.map;
+        int h = map.Length, w = map[0].Length;
+        float minX = -Cell / 2f, maxX = (w - 1) * Cell + Cell / 2f;      // map edges
+        float maxZ = Cell / 2f, minZ = -(h - 1) * Cell - Cell / 2f;
+        float midX = (minX + maxX) / 2f;
+        var rng = new System.Random(7);
+        float Rand(float a, float b) => a + (float)rng.NextDouble() * (b - a);
+
+        // Night sky (procedural, the moon is the "sun" disc).
+        const string skyPath = "Assets/Settings/NightSky.mat";
+        var sky = AssetDatabase.LoadAssetAtPath<Material>(skyPath);
+        if (sky == null) { sky = new Material(Shader.Find("Skybox/Procedural")); AssetDatabase.CreateAsset(sky, skyPath); }
+        sky.SetFloat("_SunDisk", 1f);
+        sky.SetFloat("_SunSize", 0.05f);
+        sky.SetFloat("_SunSizeConvergence", 8f);
+        sky.SetFloat("_AtmosphereThickness", 0.45f);
+        sky.SetColor("_SkyTint", new Color(0.28f, 0.33f, 0.55f));
+        sky.SetColor("_GroundColor", new Color(0.07f, 0.08f, 0.11f));
+        sky.SetFloat("_Exposure", 0.32f);
+        EditorUtility.SetDirty(sky);
+        RenderSettings.skybox = sky;
+        RenderSettings.sun = moon;
+
+        var grass = GameAssets.Solid("NightGrass", new Color(0.11f, 0.15f, 0.1f), null, 0.05f);
+        var pine = GameAssets.Solid("PineNeedles", new Color(0.06f, 0.13f, 0.08f), null, 0.05f);
+        var bark = GameAssets.Solid("PineBark", new Color(0.2f, 0.13f, 0.08f), null, 0.05f);
+        var rock = GameAssets.Solid("MountainRock", new Color(0.17f, 0.19f, 0.25f), null, 0.1f);
+        var snow = GameAssets.Solid("MountainSnow", new Color(0.75f, 0.8f, 0.9f), null, 0.2f);
+        var stone = GameAssets.Textured("CastleStone", current.theme.wallTex, new Vector2(8, 4), current.theme.wallTint * 0.85f);
+        var roof = GameAssets.Solid("RoofSlate", new Color(0.12f, 0.12f, 0.17f), null, 0.3f);
+        var window = GameAssets.Solid("WindowGlow", new Color(1f, 0.6f, 0.25f), new Color(1f, 0.55f, 0.2f) * 4f);
+        var cone = ConeMesh();
+
+        // Ground under everything.
+        Box(s, "Ground", new Vector3(midX, -0.12f, (minZ + maxZ) / 2f), new Vector3(700, 0.2f, 700), grass, false);
+
+        // Mountains all around (beyond the forest).
+        Vector3 mid = new Vector3(midX, 0, (minZ + maxZ) / 2f);
+        for (int i = 0; i < 26; i++)
+        {
+            float ang = i / 26f * Mathf.PI * 2f + Rand(-0.08f, 0.08f);
+            float dist = Rand(175f, 235f), height = Rand(45f, 95f), rad = Rand(35f, 60f);
+            Vector3 p = mid + new Vector3(Mathf.Cos(ang), 0, Mathf.Sin(ang)) * dist;
+            float yaw = Rand(0, 360);
+            MeshObj(s, "Mountain", cone, p, new Vector3(rad * 2f, height, rad * 2f), rock, yaw);
+            MeshObj(s, "Snow", cone, p + Vector3.up * height * 0.68f, new Vector3(rad * 2f * 0.355f, height * 0.33f, rad * 2f * 0.355f), snow, yaw);
+        }
+
+        // Pine forest: on the empty ground inside the map, and all around it (not where the castle stands).
+        void Tree(Vector3 p)
+        {
+            float k = Rand(0.8f, 1.35f), yaw = Rand(0, 360);
+            var t = new GameObject("Pine").transform;
+            t.SetParent(s); t.position = p; t.rotation = Quaternion.Euler(0, yaw, 0);
+            Box(t, "Trunk", p + Vector3.up * 0.9f * k, new Vector3(0.35f, 1.8f, 0.35f) * k, bark, false);
+            MeshObj(t, "Lower", cone, p + Vector3.up * 1.3f * k, new Vector3(3.4f, 4.6f, 3.4f) * k, pine, yaw);
+            MeshObj(t, "Upper", cone, p + Vector3.up * 3.8f * k, new Vector3(2.4f, 4f, 2.4f) * k, pine, yaw + 18f);
+        }
+        float castleBack = maxZ + 30f, castleFront = -4.5f * Cell;   // castle footprint (z) - no trees there
+        for (int r = 6; r < h; r++)
+            for (int c = 0; c < w; c++)
+                if (map[r][c] == '#' && !TouchesFloor(map, r, c) && rng.NextDouble() < 0.75)
+                    Tree(CellPos(r, c) + new Vector3(Rand(-1.2f, 1.2f), 0, Rand(-1.2f, 1.2f)));
+        for (float x = minX - 70f; x < maxX + 70f; x += 6.5f)
+            for (float z = minZ - 70f; z < maxZ + 70f; z += 6.5f)
+            {
+                bool insideMap = x > minX - 2f && x < maxX + 2f && z > minZ - 2f && z < maxZ + 2f;
+                bool castle = z > castleFront - 4f && z < castleBack + 6f && x > minX - 12f && x < maxX + 12f;
+                if (insideMap || castle || rng.NextDouble() > 0.7) continue;
+                Tree(new Vector3(x + Rand(-2.5f, 2.5f), 0, z + Rand(-2.5f, 2.5f)));
+            }
+
+        // The castle: two wings either side of the entry hall, a tall keep behind it, towers and battlements.
+        float hallL = CellPos(0, 5).x - Cell / 2f, hallR = CellPos(0, 11).x + Cell / 2f;   // outer faces of the hall walls
+        float frontZ = CellPos(4, 0).z - Cell / 2f;                                          // south face of the gate wall
+        void Block(string name, float x0, float x1, float z0, float z1, float height, int windows)
+        {
+            Vector3 c = new Vector3((x0 + x1) / 2f, height / 2f, (z0 + z1) / 2f);
+            Box(s, name, c, new Vector3(x1 - x0, height, z1 - z0), stone, false);
+            Battlements(s, x0, x1, z0, z1, height, stone);
+            for (int i = 0; i < windows; i++)
+                Box(s, "Window", new Vector3(Rand(x0 + 2f, x1 - 2f), Rand(height * 0.4f, height * 0.85f), z0 - 0.06f), new Vector3(0.7f, 1.3f, 0.12f), window, false);
+        }
+        Block("WingWest", minX - 8f, hallL, frontZ, maxZ, 12f, 4);
+        Block("WingEast", hallR, maxX + 8f, frontZ, maxZ, 12f, 4);
+        Block("Keep", hallL - 4f, hallR + 4f, maxZ, maxZ + 26f, 22f, 6);
+        void Tower(Vector3 p, float radius, float height)
+        {
+            var t = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            t.name = "Tower"; t.transform.SetParent(s);
+            t.transform.position = p + Vector3.up * height / 2f;
+            t.transform.localScale = new Vector3(radius * 2f, height / 2f, radius * 2f);
+            t.GetComponent<Renderer>().sharedMaterial = stone;
+            Object.DestroyImmediate(t.GetComponent<Collider>());
+            MeshObj(s, "TowerRoof", cone, p + Vector3.up * height, new Vector3(radius * 2.5f, radius * 2.2f, radius * 2.5f), roof, 0);
+            Box(s, "Window", p + new Vector3(0, height * 0.75f, -radius - 0.02f), new Vector3(0.6f, 1.2f, 0.12f), window, false);
+        }
+        float gz = CellPos(4, 0).z;
+        Tower(new Vector3(CellPos(4, 5).x, 0, gz), 1.95f, 15f);                 // gatehouse towers (on the gate wall)
+        Tower(new Vector3(CellPos(4, 11).x, 0, gz), 1.95f, 15f);
+        Tower(new Vector3(minX - 8f, 0, frontZ), 3.2f, 18f);                    // wing corners
+        Tower(new Vector3(maxX + 8f, 0, frontZ), 3.2f, 18f);
+        Tower(new Vector3(minX - 8f, 0, maxZ + 4f), 3f, 20f);
+        Tower(new Vector3(maxX + 8f, 0, maxZ + 4f), 3f, 20f);
+        Tower(new Vector3(hallL - 4f, 0, maxZ + 26f), 3.4f, 30f);              // keep towers
+        Tower(new Vector3(hallR + 4f, 0, maxZ + 26f), 3.4f, 30f);
+        // Battlements along the top of the gate wall.
+        float gateWallTop = current.theme.wallHeight;
+        for (float x = CellPos(4, 5).x - Cell / 2f + 0.5f; x < CellPos(4, 11).x + Cell / 2f; x += 1.6f)
+            Box(s, "Merlon", new Vector3(x, gateWallTop + 0.5f, frontZ + 0.5f), new Vector3(0.8f, 1f, 1f), stone, false);
+    }
+
+    static void Battlements(Transform parent, float x0, float x1, float z0, float z1, float top, Material mat)
+    {
+        for (float x = x0 + 0.5f; x < x1; x += 1.6f)
+        {
+            Box(parent, "Merlon", new Vector3(x, top + 0.5f, z0 + 0.5f), new Vector3(0.8f, 1f, 1f), mat, false);
+            Box(parent, "Merlon", new Vector3(x, top + 0.5f, z1 - 0.5f), new Vector3(0.8f, 1f, 1f), mat, false);
+        }
+        for (float z = z0 + 2f; z < z1 - 1f; z += 1.6f)
+        {
+            Box(parent, "Merlon", new Vector3(x0 + 0.5f, top + 0.5f, z), new Vector3(1f, 1f, 0.8f), mat, false);
+            Box(parent, "Merlon", new Vector3(x1 - 0.5f, top + 0.5f, z), new Vector3(1f, 1f, 0.8f), mat, false);
+        }
+    }
+
+    static GameObject MeshObj(Transform parent, string name, Mesh mesh, Vector3 pos, Vector3 scale, Material mat, float yaw)
+    {
+        var go = new GameObject(name);
+        go.transform.SetParent(parent, true);
+        go.transform.SetPositionAndRotation(pos, Quaternion.Euler(0, yaw, 0));
+        go.transform.localScale = scale;
+        go.AddComponent<MeshFilter>().sharedMesh = mesh;
+        go.AddComponent<MeshRenderer>().sharedMaterial = mat;
+        return go;
+    }
+
+    /// <summary>A low-poly cone (base radius 0.5 at y = 0, tip at y = 1), saved as an asset, flat shaded.</summary>
+    static Mesh ConeMesh()
+    {
+        const string path = "Assets/Settings/LowPolyCone.asset";
+        var mesh = AssetDatabase.LoadAssetAtPath<Mesh>(path);
+        if (mesh != null) return mesh;
+        const int n = 9;
+        var verts = new List<Vector3>();
+        var tris = new List<int>();
+        for (int i = 0; i < n; i++)
+        {
+            float a0 = i * Mathf.PI * 2f / n, a1 = (i + 1) * Mathf.PI * 2f / n;
+            Vector3 p0 = new Vector3(Mathf.Cos(a0) * 0.5f, 0, Mathf.Sin(a0) * 0.5f);
+            Vector3 p1 = new Vector3(Mathf.Cos(a1) * 0.5f, 0, Mathf.Sin(a1) * 0.5f);
+            Vector3 tip = Vector3.up;
+            Vector3 outward = (p0 + p1) * 0.5f;
+            int b = verts.Count;
+            verts.Add(p0); verts.Add(tip); verts.Add(p1);
+            // Unity front faces: normal = cross(b - a, c - a) must point outwards.
+            if (Vector3.Dot(Vector3.Cross(tip - p0, p1 - p0), outward) > 0) { tris.Add(b); tris.Add(b + 1); tris.Add(b + 2); }
+            else { tris.Add(b); tris.Add(b + 2); tris.Add(b + 1); }
+        }
+        mesh = new Mesh { name = "LowPolyCone" };
+        mesh.SetVertices(verts);
+        mesh.SetTriangles(tris, 0);
+        mesh.RecalculateNormals();
+        mesh.RecalculateBounds();
+        AssetDatabase.CreateAsset(mesh, path);
+        return mesh;
+    }
+
     static CutsceneActor Friend(string name, string modelType, string controller, float height, Color tint, Vector3 pos, Quaternion rot, out GameObject model)
     {
         var go = new GameObject(name);
@@ -347,6 +545,9 @@ public static class DungeonBuilder
         model = GameAssets.AddModel(go.transform, modelType, controller, height, tint, name);
         var a = go.AddComponent<CutsceneActor>();
         a.animator = model.GetComponentInChildren<Animator>();
+        // Solid body so nobody walks through a friend.
+        var cap = go.AddComponent<CapsuleCollider>();
+        cap.center = new Vector3(0, height * 0.5f, 0); cap.height = height; cap.radius = 0.38f;
         return a;
     }
 
@@ -1035,8 +1236,6 @@ public static class DungeonBuilder
     {
         actor = Friend("Brann", "Brann", "Cutscene", 1.95f, new Color(0.55f, 0.32f, 0.22f), pos, rot, out var model);
         GameAssets.AttachSword(model, 1.15f, GameAssets.Steel, GameAssets.DarkIron);
-        var cap = actor.gameObject.AddComponent<CapsuleCollider>();
-        cap.center = new Vector3(0, 0.95f, 0); cap.height = 1.9f; cap.radius = 0.4f;
         return actor.gameObject;
     }
 

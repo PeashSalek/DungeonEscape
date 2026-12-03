@@ -378,6 +378,9 @@ public static class GameAssets
         var glow = new GameObject("Glow").AddComponent<Light>();
         glow.transform.SetParent(root.transform, false); glow.transform.localPosition = new Vector3(0, 0.8f, 0);
         glow.type = LightType.Point; glow.range = 7f; glow.color = new Color(1f, 0.72f, 0.3f); glow.shadows = LightShadows.None;
+        // Solid body: the player and other characters bump into the fox instead of walking through it.
+        var foxCol = root.AddComponent<BoxCollider>();
+        foxCol.center = new Vector3(0, 0.38f, 0.05f); foxCol.size = new Vector3(0.45f, 0.75f, 1.1f);
         var fox = root.AddComponent<FoxCompanion>();
         fox.body = body; fox.tail = tail; fox.glowLight = glow;
         fox.glowRenderers = root.GetComponentsInChildren<Renderer>();
