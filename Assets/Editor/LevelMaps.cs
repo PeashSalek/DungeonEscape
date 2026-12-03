@@ -9,6 +9,7 @@
 ///  W  skeleton warrior   A  skeleton archer   M  dark mage   R  cursed brute
 ///  O  boss          U  summon / spawn point    h  trial shrine point
 ///  u  unarmed skeleton    J  gear rack (sword + armour)    Z  ambush gate (locks during a big ambush)    f  fox start
+///  b  Brann's cell (Brann sits here; bars on the west side, the cell door on his row)
 /// </summary>
 public static class LevelMaps
 {
@@ -30,8 +31,8 @@ public static class LevelMaps
             "##########Z###################################",
             "#####............#############################",
             "######..........##############################",
-            "##...Z..........Z...PP...############.E.######",
-            "###.##..........########.############...######",
+            "##...Z..........Z...PP...############.E...####",
+            "###.##..........########.############....b####",
             "###.#..........p.#######.#############G#######",
             "##...###################.#######............##",
             "##.Q.###################P#######.U........U.##",

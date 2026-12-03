@@ -52,6 +52,7 @@ public static class DungeonBuilder
     static int torchCounter;
     static readonly List<Door> ambushGates = new List<Door>();
     static Vector3? foxStart;
+    static (int r, int c)? brannCell;
     static bool profileRebuilt;
 
     [MenuItem("Dungeon Escape/Build All Scenes")]
@@ -143,6 +144,7 @@ public static class DungeonBuilder
         Hint(24, 13, 1, "Drink a potion with {UsePotion}. {LockOn} locks on to an enemy.");
         Hint(12, 9, 1, "Locked chests need lockpicks: press {Interact} when the pick is in the gold zone.");
         Hint(1, 35, 1, "Pray at the curse shrine with {Interact}: every blessing has a price.");
+        BuildBrannCell();
         Finish();
     }
 
@@ -486,7 +488,7 @@ public static class DungeonBuilder
     static void Begin(Level level)
     {
         current = level;
-        gates.Clear(); spawnPoints.Clear(); ambushGates.Clear(); foxStart = null; shrinePoint = null; arenaGate = null; bossPoint = null; playerObj = null; torchCounter = 0;
+        gates.Clear(); spawnPoints.Clear(); ambushGates.Clear(); foxStart = null; brannCell = null; shrinePoint = null; arenaGate = null; bossPoint = null; playerObj = null; torchCounter = 0;
         EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
         root = new GameObject("Level").transform;
         geo = new GameObject("Geometry").transform; geo.SetParent(root);
@@ -835,6 +837,7 @@ public static class DungeonBuilder
             case 'J': MakeGearRack(p, FacingOpen(m, r, c)); break;
             case 'Z': ambushGates.Add(MakeDoor(r, c, p, Door.OpenMode.LeverOnly, true, true)); break;
             case 'f': foxStart = p; break;
+            case 'b': brannCell = (r, c); break;
             case 'A': Enemy(e + "SkeletonArcher.prefab", r, c, p, false); break;
             case 'M': Enemy(e + "DarkMage.prefab", r, c, p, false); break;
             case 'R': Enemy(e + "CursedBrute.prefab", r, c, p, false); break;
@@ -1024,6 +1027,97 @@ public static class DungeonBuilder
         b.respawnPoint = spawn;
         var col = rootT.gameObject.AddComponent<BoxCollider>();
         col.isTrigger = true; col.center = new Vector3(0, 1, 0); col.size = new Vector3(2, 2, 2);
+        // Once freed in the Prison, Brann stands guard by every brazier of the later levels.
+        if (current.player && current.scene != GameFlow.Prison) MakeBrannGuard(rootT);
+    }
+
+    static GameObject MakeBrannModel(Vector3 pos, Quaternion rot, out CutsceneActor actor)
+    {
+        actor = Friend("Brann", "Brann", "Cutscene", 1.95f, new Color(0.55f, 0.32f, 0.22f), pos, rot, out var model);
+        GameAssets.AttachSword(model, 1.15f, GameAssets.Steel, GameAssets.DarkIron);
+        var cap = actor.gameObject.AddComponent<CapsuleCollider>();
+        cap.center = new Vector3(0, 0.95f, 0); cap.height = 1.9f; cap.radius = 0.4f;
+        return actor.gameObject;
+    }
+
+    static void MakeBrannGuard(Transform brazier)
+    {
+        Vector3 pos = brazier.position + brazier.right * 1.8f + brazier.forward * 0.4f;
+        var go = MakeBrannModel(pos, brazier.rotation, out _);
+        go.name = "Brann (guard)";
+        go.AddComponent<BrannGuard>();
+    }
+
+    /// <summary>
+    /// Brann's cell at the 'b' cell (Prison, beside the exit): bars on the west side, a lifting cell door
+    /// on Brann's row, Brann sitting on a crate. The exit stays shut until he is free.
+    /// </summary>
+    static void BuildBrannCell()
+    {
+        if (!brannCell.HasValue) return;
+        var (r, c) = brannCell.Value;
+        Vector3 seat = CellPos(r, c);
+        Vector3 west = Vector3.left;
+        float barX = CellPos(r, c - 1).x - Cell / 2f;   // west edge of the cell block
+        // Fixed bars on the row above, the cell door on Brann's row.
+        Vector3 fixedC = new Vector3(barX, 0, CellPos(r - 1, c).z);
+        for (float z = fixedC.z - Cell / 2f + 0.16f; z < fixedC.z + Cell / 2f; z += 0.32f)
+            Box(geo, "CellBar", new Vector3(barX, 1.8f, z), new Vector3(0.06f, 3.6f, 0.06f), GameAssets.DarkIron);
+        Box(geo, "CellRail", new Vector3(barX, 3.4f, fixedC.z), new Vector3(0.1f, 0.1f, Cell), GameAssets.DarkIron);
+        Box(geo, "CellLintel", new Vector3(barX, 4.3f, CellPos(r, c).z + Cell / 2f), new Vector3(0.3f, 1.4f, Cell * 2f), GameAssets.DarkIron);
+
+        var door = new GameObject("BrannCellDoor").transform;
+        door.SetParent(entities);
+        door.SetPositionAndRotation(new Vector3(barX, 0, seat.z), Quaternion.LookRotation(west));
+        for (float x = -Cell / 2f + 0.16f; x < Cell / 2f; x += 0.32f)
+        {
+            var bar = Box(door, "Bar", door.TransformPoint(new Vector3(x, 1.8f, 0)), new Vector3(0.06f, 3.6f, 0.06f), GameAssets.DarkIron, false);
+            bar.transform.localRotation = Quaternion.identity;
+        }
+        foreach (float y in new[] { 0.3f, 3.4f })
+        {
+            var rail = Box(door, "Rail", door.TransformPoint(new Vector3(0, y, 0)), new Vector3(Cell - 0.1f, 0.1f, 0.1f), GameAssets.DarkIron, false);
+            rail.transform.localRotation = Quaternion.identity;
+        }
+        var lockBox = Box(door, "Lock", door.TransformPoint(new Vector3(-Cell / 2f + 0.5f, 1.3f, 0.06f)), new Vector3(0.25f, 0.3f, 0.12f), GameAssets.Gold, false);
+        lockBox.transform.localRotation = Quaternion.identity;
+        var doorCol = door.gameObject.AddComponent<BoxCollider>();
+        doorCol.center = new Vector3(0, 1.8f, 0); doorCol.size = new Vector3(Cell, 3.6f, 0.25f);
+
+        // Brann, sitting on a crate and facing the bars.
+        Quaternion faceBars = Quaternion.LookRotation(west);
+        Box(geo, "BrannCrate", seat - west * 0.38f + Vector3.up * 0.22f, new Vector3(0.6f, 0.44f, 0.6f),
+            GameAssets.Solid("CrateWood", new Color(0.36f, 0.25f, 0.15f)));
+        Box(geo, "BrannStraw", seat + new Vector3(0.6f, 0.03f, 1.2f), new Vector3(1.6f, 0.06f, 2.4f), GameAssets.Solid("Straw", new Color(0.45f, 0.38f, 0.2f)), false);
+        MakeBrannModel(seat, faceBars, out var brann);
+        var light = new GameObject("BrannCellLight").AddComponent<Light>();
+        light.transform.SetParent(entities);
+        light.transform.position = seat + new Vector3(0, 3f, 1.5f);
+        light.color = new Color(1f, 0.6f, 0.3f); light.range = 8f; light.intensity = 2f; light.shadows = LightShadows.None;
+
+        var cell = door.gameObject.AddComponent<BrannCell>();
+        cell.brann = brann;
+        cell.waitSpot = Marker("BrannWait", CellPos(r, c - 4) + new Vector3(0.6f, 0, 0), CellPos(r - 1, c - 3));
+        cell.lines = new[]
+        {
+            "Brann: Kael! By the old gods... I thought that brute had cracked your skull for good.",
+            "Kael: He nearly did. Hold still - there. You're out.",
+            "Brann: Gorrik threw me in here after the blast. I heard the whole fight through the wall. With your bare fists, Kael?",
+            "Kael: Mostly. Where are Lyra and Elric?",
+            "Brann: The dead dragged Lyra down towards the crypt - to their Priestess, they said. Elric I never saw.",
+            "Kael: Then we go down after them.",
+            "Brann: My leg's half broken, I'd only slow you in the tunnels. But I can still swing a sword.",
+            "Brann: Light the braziers. Wherever you rest, I'll be there to guard your back. Nothing gets past me twice.",
+            "Kael: Deal. Stay alive, big man.",
+        };
+        Hint(r, c - 3, 1, "Someone is calling from the cell. Press {Interact} at the bars to free him.");
+
+        var exit = entities.GetComponentInChildren<LevelExit>();
+        if (exit != null)
+        {
+            exit.requiredFlag = StoryFlags.BrannFreed;
+            exit.lockedMessage = "You can't leave Brann behind - free him from his cell.";
+        }
     }
 
     static void MakeExit(Vector3 p)

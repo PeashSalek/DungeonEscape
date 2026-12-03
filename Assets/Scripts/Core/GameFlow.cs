@@ -21,6 +21,7 @@ public static class GameFlow
     public static void NewGame()
     {
         SaveSystem.DeleteSave();
+        StoryFlags.ClearAll();
         if (BlessingSystem.Instance != null) BlessingSystem.Instance.ResetRun();
         if (RunStats.Instance != null) RunStats.Instance.ResetRun();
         Respawner.ClearCheckpoint();
